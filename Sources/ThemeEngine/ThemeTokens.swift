@@ -31,6 +31,7 @@ public struct LunarThemeTokens: Equatable, Sendable {
 
     // Accent & Interaction
     public let accentPrimary: LunarRGBA
+    public let accentSecondary: LunarRGBA
     public let accentSoftFill: LunarRGBA
     public let focusRing: LunarRGBA
     public let hoverFill: LunarRGBA
@@ -50,7 +51,10 @@ public struct LunarThemeTokens: Equatable, Sendable {
         let sidebar = LunarRGBA.fromHex(p.sidebarBackground) ?? win
         let tabActive = LunarRGBA.fromHex(p.tabActiveBackground) ?? toolbar
         let tabInactive = LunarRGBA.fromHex(p.tabInactiveBackground) ?? sidebar
-        let accent = LunarRGBA.fromHex(p.accentColor) ?? .init(r: 0.61, g: 0.47, b: 0.96)
+        let accent = LunarRGBA.fromHex(p.accentColor) ?? .init(r: 0.659, g: 0.333, b: 0.969) // #A855F7
+        let accentSecondary = isDark
+            ? blend(accent, with: .init(r: 0.659, g: 0.510, b: 1.0), amount: 0.65) // #A882FF harmony
+            : blend(accent, with: .init(r: 0.32, g: 0.24, b: 0.72), amount: 0.25)
         let primary = LunarRGBA.fromHex(p.primaryText) ?? (isDark ? .init(r: 0.95, g: 0.95, b: 0.97) : .init(r: 0.09, g: 0.10, b: 0.13))
         let secondary = LunarRGBA.fromHex(p.secondaryText) ?? (isDark ? .init(r: 0.64, g: 0.65, b: 0.72) : .init(r: 0.36, g: 0.38, b: 0.45))
         let border = LunarRGBA.fromHex(p.borderColor) ?? (isDark ? .init(r: 0.18, g: 0.18, b: 0.24) : .init(r: 0.84, g: 0.85, b: 0.89))
@@ -95,6 +99,7 @@ public struct LunarThemeTokens: Equatable, Sendable {
             borderStrong: borderStrong,
             separator: sep,
             accentPrimary: accent,
+            accentSecondary: accentSecondary,
             accentSoftFill: accentSoft,
             focusRing: focus,
             hoverFill: hover,

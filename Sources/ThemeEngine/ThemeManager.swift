@@ -78,26 +78,26 @@ public final class ThemeManager: ObservableObject {
     }
 
     public static let builtInThemes: [InstalledTheme] = [
-        // 1. Default calm slate-violet dark (Zen/Helium inspired restraint)
+        // 1. Lunar Signature — Midnight navy foundation, deep indigo surfaces, #A855F7 / #A882FF accents
         makeBuiltIn(ThemeManifest(
             id: "lunar-midnight",
             name: "Lunar Midnight",
             author: "Lunar Team",
             version: "1.0.0",
-            description: "Quiet obsidian-slate chrome with muted violet focus accents.",
+            description: "Midnight navy foundation with deep indigo surfaces and violet accents.",
             chromePalette: ThemeChromePalette(
-                windowBackground: "#111216",
-                toolbarBackground: "#171920",
-                sidebarBackground: "#14151B",
-                tabActiveBackground: "#232632",
-                tabInactiveBackground: "#171920",
-                accentColor: "#9B87F5",
-                primaryText: "#F0F1F5",
-                secondaryText: "#9CA0B0",
-                borderColor: "#262936"
+                windowBackground: "#0B0D17",
+                toolbarBackground: "#111424",
+                sidebarBackground: "#0E1120",
+                tabActiveBackground: "#1B2038",
+                tabInactiveBackground: "#121528",
+                accentColor: "#A855F7",
+                primaryText: "#F2F3F8",
+                secondaryText: "#9CA2B8",
+                borderColor: "#222742"
             ),
             oledMode: false,
-            shaderUniforms: ThemeShaderUniforms(casIntensity: 0.30, darkModeStrength: 0.85, oledThreshold: 0.03, tintR: 0.98, tintG: 0.98, tintB: 1.0, contrastBoost: 1.03),
+            shaderUniforms: ThemeShaderUniforms(casIntensity: 0.30, darkModeStrength: 0.85, oledThreshold: 0.03, tintR: 0.98, tintG: 0.97, tintB: 1.0, contrastBoost: 1.03),
             cssOverrides: "body { color-scheme: dark; }"
         )),
         // 2. True-black OLED
