@@ -16,6 +16,9 @@ public final class LunarAppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
+        windowState.onRequestOnboarding = { [weak self] in
+            self?.showOnboarding()
+        }
         if browserController.settings.hasCompletedOnboarding {
             openBrowserAfterReady()
         } else {

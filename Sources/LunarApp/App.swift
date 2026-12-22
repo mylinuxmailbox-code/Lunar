@@ -81,6 +81,11 @@ struct LunarApp: App {
                 }
                 .keyboardShortcut("a", modifiers: [.command, .shift])
 
+                Button("Settings…") {
+                    appDelegate.windowState.showSettings.toggle()
+                }
+                .keyboardShortcut(",", modifiers: [.command])
+
                 Divider()
                 Button("Run Setup Onboarding...") {
                     appDelegate.showOnboarding()

@@ -157,14 +157,14 @@ public struct OnboardingView: View {
                     RoundedRectangle(cornerRadius: LunarDesign.Radius.xl, style: .continuous)
                         .strokeBorder(tokens.borderSubtle.swiftUIColor, lineWidth: 1)
                 )
-                .animation(LunarDesign.Motion.onboarding(reduceMotion: reduceMotion), value: viewModel.step)
+                .animation(LunarAnimationEngine.onboarding(reduceMotion: reduceMotion), value: viewModel.step)
 
                 Spacer(minLength: 16)
 
                 // Bottom navigation bar
                 HStack {
                     Button(action: {
-                        withAnimation(LunarDesign.Motion.onboarding(reduceMotion: reduceMotion)) {
+                        withAnimation(LunarAnimationEngine.onboarding(reduceMotion: reduceMotion)) {
                             viewModel.step = max(0, viewModel.step - 1)
                         }
                     }) {

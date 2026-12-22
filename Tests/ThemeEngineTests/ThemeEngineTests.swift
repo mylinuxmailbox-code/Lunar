@@ -118,5 +118,8 @@ struct ThemeEngineTests {
         #expect(manager.resolveTheme(for: .dark).id == "lunar-midnight")
         #expect(darkTokens.primaryText.contrastRatio(against: darkTokens.windowBackground) >= 4.5)
         #expect(lightTokens.primaryText.contrastRatio(against: lightTokens.windowBackground) >= 4.5)
+        #expect(midnight.manifest.chromePalette.windowBackground == "#0B0D17")
+        #expect(midnight.manifest.chromePalette.accentColor == "#A855F7")
+        #expect(darkTokens.accentSecondary.hexString != darkTokens.accentPrimary.hexString)
     }
 }

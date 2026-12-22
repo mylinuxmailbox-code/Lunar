@@ -8,6 +8,8 @@ public struct NavigationToolbarView: View {
     @Binding var showAgentSidebar: Bool
     @Binding var showPerformanceHUD: Bool
     @Binding var showThemeSwitcher: Bool
+    @Binding var showDownloads: Bool
+    @Binding var showSettings: Bool
     let tokens: LunarThemeTokens
     let needsTrafficLightInset: Bool
 
@@ -16,6 +18,8 @@ public struct NavigationToolbarView: View {
         showAgentSidebar: Binding<Bool>,
         showPerformanceHUD: Binding<Bool>,
         showThemeSwitcher: Binding<Bool>,
+        showDownloads: Binding<Bool>,
+        showSettings: Binding<Bool>,
         tokens: LunarThemeTokens,
         needsTrafficLightInset: Bool = false
     ) {
@@ -23,6 +27,8 @@ public struct NavigationToolbarView: View {
         self._showAgentSidebar = showAgentSidebar
         self._showPerformanceHUD = showPerformanceHUD
         self._showThemeSwitcher = showThemeSwitcher
+        self._showDownloads = showDownloads
+        self._showSettings = showSettings
         self.tokens = tokens
         self.needsTrafficLightInset = needsTrafficLightInset
     }
@@ -89,13 +95,29 @@ public struct NavigationToolbarView: View {
                 .fixedSize()
 
                 LunarIconButton(
+                    systemName: "arrow.down.circle",
+                    tokens: tokens,
+                    isActive: showDownloads,
+                    helpText: "Downloads"
+                ) {
+                    showDownloads.toggle()
+                    if showDownloads {
+                        showPerformanceHUD = false
+                        showThemeSwitcher = false
+                    }
+                }
+
+                LunarIconButton(
                     systemName: "paintpalette",
                     tokens: tokens,
                     isActive: showThemeSwitcher,
                     helpText: "Themes & Appearance"
                 ) {
                     showThemeSwitcher.toggle()
-                    if showThemeSwitcher { showPerformanceHUD = false }
+                    if showThemeSwitcher {
+                        showPerformanceHUD = false
+                        showDownloads = false
+                    }
                 }
 
                 LunarIconButton(
@@ -105,7 +127,10 @@ public struct NavigationToolbarView: View {
                     helpText: "Resource Intelligence (Cmd+Shift+P)"
                 ) {
                     showPerformanceHUD.toggle()
-                    if showPerformanceHUD { showThemeSwitcher = false }
+                    if showPerformanceHUD {
+                        showThemeSwitcher = false
+                        showDownloads = false
+                    }
                 }
 
                 LunarIconButton(
@@ -115,6 +140,15 @@ public struct NavigationToolbarView: View {
                     helpText: "AI Assistant (Cmd+Shift+A)"
                 ) {
                     showAgentSidebar.toggle()
+                }
+
+                LunarIconButton(
+                    systemName: "gearshape",
+                    tokens: tokens,
+                    isActive: showSettings,
+                    helpText: "Settings (Cmd+,)"
+                ) {
+                    showSettings.toggle()
                 }
             }
         }
