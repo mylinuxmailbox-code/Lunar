@@ -22,6 +22,7 @@ public final class LunarUIState: ObservableObject {
     @Published public var stealthPhrase: String = "Stealth time?"
     @Published public var latestMemoryMB: Double?
     @Published public var latestCPUSeconds: Double?
+    public let sidebarWorkspaceState = SidebarWorkspaceUIState()
 
     public init() {}
 
@@ -89,6 +90,7 @@ public struct LunarBrowserView: View {
                         FloatingTabSidebar(
                             browserController: browserController,
                             tabManager: browserController.tabManager,
+                            uiState: uiState.sidebarWorkspaceState,
                             namespace: glassNamespace
                         )
                         .padding(.leading, 10)

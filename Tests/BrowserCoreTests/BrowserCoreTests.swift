@@ -376,4 +376,23 @@ struct BrowserCoreTests {
         #expect(!bitwarden.limitationNote.isEmpty)
         #expect(!ublock.limitationNote.isEmpty)
     }
+
+    @Test("WorkspaceManager creates, persists, selects, and deletes custom workspaces")
+    @MainActor
+    func customWorkspaceCRUDAndPersistence() {
+        let suiteName = "com.lunar.tests.workspaces.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let wm1 = WorkspaceManager(defaults: defaults)
+        let ws = wm1.addCustomWorkspace(name: "Research")!
+        #expect(wm1.customWorkspaces.count == 1)
+        #expect(wm1.activeCustomWorkspaceID == ws.id)
+
+        // Reload from same UserDefaults to verify persistence across relaunch.
+        let wm2 = WorkspaceManager(defaults: defaults)
+        #expect(wm2.customWorkspaces.first?.name == "Research")
+        wm2.removeCustomWorkspace(id: ws.id)
+        #expect(wm2.customWorkspaces.isEmpty == true)
+    }
 }
