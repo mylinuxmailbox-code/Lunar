@@ -36,6 +36,7 @@ public final class BrowserController: NSObject, ObservableObject {
     public private(set) var navigationRequestCount: Int = 0
 
     private var adapters: [UUID: WebKitEngineAdapter] = [:]
+    private var observations: [UUID: [NSKeyValueObservation]] = [:]
 
     public init(
         workspaceManager: WorkspaceManager = WorkspaceManager(),
@@ -69,7 +70,7 @@ public final class BrowserController: NSObject, ObservableObject {
         }
 
         if !deferInitialTab && settings.hasCompletedOnboarding && tabManager.tabs.isEmpty {
-            _ = openNewTab(urlString: settings.searchEngine.homeURL)
+            _ = openNewTab(urlString: "about:newtab")
         }
     }
 
@@ -83,7 +84,7 @@ public final class BrowserController: NSObject, ObservableObject {
 
     public func ensureInitialTabIfNeeded() {
         if tabManager.tabs.isEmpty {
-            _ = openNewTab(urlString: settings.searchEngine.homeURL)
+            _ = openNewTab(urlString: "about:newtab")
         }
     }
 
@@ -120,7 +121,7 @@ public final class BrowserController: NSObject, ObservableObject {
 
     @discardableResult
     public func openNewTab(urlString: String? = nil, isDisposable: Bool = false) -> BrowserTab {
-        let initialURL = urlString ?? settings.searchEngine.homeURL
+        let initialURL = urlString ?? "about:newtab"
         let tab = tabManager.createTab(
             urlString: initialURL,
             workspace: workspaceManager.activeKind,
@@ -130,7 +131,12 @@ public final class BrowserController: NSObject, ObservableObject {
             privacyEngine.registerDisposableTab(tab.id)
         }
         let adapter = ensureAdapter(for: tab.id, loadInitialURLIfNeeded: false)
-        if let rawURL = NavigationManager.resolveURL(from: initialURL, searchBaseURL: settings.defaultSearchEngineURL) {
+        if initialURL == "about:newtab" || initialURL == "about:blank" {
+            tabManager.updateTab(id: tab.id, title: "New Tab", urlString: "about:newtab", isLoading: false)
+            omniboxText = ""
+            canGoBack = false
+            canGoForward = false
+        } else if let rawURL = NavigationManager.resolveURL(from: initialURL, searchBaseURL: settings.defaultSearchEngineURL) {
             let cleanURL = privacyEngine.sanitizeURLIfNeeded(rawURL, enabled: settings.stripTrackingParameters)
             dispatchLoad(cleanURL, on: adapter, tabID: tab.id)
             omniboxText = cleanURL.absoluteString
@@ -157,6 +163,7 @@ public final class BrowserController: NSObject, ObservableObject {
     }
 
     public func closeTab(id: UUID) {
+        observations.removeValue(forKey: id)
         if let adapter = adapters.removeValue(forKey: id) {
             adapter.tearDown()
         }
@@ -325,11 +332,51 @@ public final class BrowserController: NSObject, ObservableObject {
         wv.navigationDelegate = self
         let adapter = WebKitEngineAdapter(webView: wv)
         adapters[tabID] = adapter
+        attachObservations(to: wv, tabID: tabID)
 
-        if loadInitialURLIfNeeded, let urlStr = tab?.urlString, let url = URL(string: urlStr) {
+        if loadInitialURLIfNeeded, let urlStr = tab?.urlString,
+           urlStr != "about:newtab", urlStr != "about:blank",
+           let url = URL(string: urlStr) {
             dispatchLoad(url, on: adapter, tabID: tabID)
         }
         return adapter
+    }
+
+    private func attachObservations(to webView: WKWebView, tabID: UUID) {
+        let backObs = webView.observe(\.canGoBack, options: [.new]) { [weak self, weak webView] _, _ in
+            Task { @MainActor [weak self, weak webView] in
+                guard let self, let webView, webView === self.activeWebView else { return }
+                self.canGoBack = webView.canGoBack
+            }
+        }
+        let fwdObs = webView.observe(\.canGoForward, options: [.new]) { [weak self, weak webView] _, _ in
+            Task { @MainActor [weak self, weak webView] in
+                guard let self, let webView, webView === self.activeWebView else { return }
+                self.canGoForward = webView.canGoForward
+            }
+        }
+        let loadingObs = webView.observe(\.isLoading, options: [.new]) { [weak self, weak webView] _, _ in
+            Task { @MainActor [weak self, weak webView] in
+                guard let self, let webView else { return }
+                self.tabManager.updateTab(id: tabID, isLoading: webView.isLoading)
+            }
+        }
+        let titleObs = webView.observe(\.title, options: [.new]) { [weak self, weak webView] _, _ in
+            Task { @MainActor [weak self, weak webView] in
+                guard let self, let webView, let t = webView.title, !t.isEmpty else { return }
+                self.tabManager.updateTab(id: tabID, title: t)
+            }
+        }
+        let urlObs = webView.observe(\.url, options: [.new]) { [weak self, weak webView] _, _ in
+            Task { @MainActor [weak self, weak webView] in
+                guard let self, let webView, let urlStr = webView.url?.absoluteString, !urlStr.isEmpty else { return }
+                self.tabManager.updateTab(id: tabID, urlString: urlStr)
+                if webView === self.activeWebView {
+                    self.omniboxText = urlStr
+                }
+            }
+        }
+        observations[tabID] = [backObs, fwdObs, loadingObs, titleObs, urlObs]
     }
 
     private func tabID(for webView: WKWebView) -> UUID? {
@@ -340,7 +387,10 @@ public final class BrowserController: NSObject, ObservableObject {
         guard let adapter = activeAdapter else { return }
         canGoBack = adapter.canGoBack
         canGoForward = adapter.canGoForward
-        if let urlStr = adapter.currentURL?.absoluteString {
+        if let activeURL = tabManager.activeTab?.urlString,
+           activeURL == "about:newtab" || activeURL == "about:blank" {
+            omniboxText = ""
+        } else if let urlStr = adapter.currentURL?.absoluteString {
             omniboxText = urlStr
         }
     }

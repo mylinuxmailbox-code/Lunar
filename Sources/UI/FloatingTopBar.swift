@@ -1,9 +1,9 @@
 import BrowserCore
 import SwiftUI
 
-/// Single floating Liquid Glass navigation layer anchored over the top edge of the WebKit canvas.
-/// Contains three tightly scoped 36pt capsules inside ONE `GlassEffectContainer(spacing: 10)`.
-/// Zero glass-on-glass nesting, zero colored glows, zero fake borders.
+/// Single floating Liquid Glass navigation layer anchored over the top edge of the window.
+/// Three tightly scoped 36pt capsules inside ONE `GlassEffectContainer(spacing: 10)`.
+/// The address `TextField` stays permanently mounted so clicks always focus immediately.
 public struct FloatingTopBar: View {
     @ObservedObject var browserController: BrowserController
     @ObservedObject var uiState: LunarUIState
@@ -32,14 +32,6 @@ public struct FloatingTopBar: View {
 
     private var isLoading: Bool {
         activeTab?.isLoading ?? false
-    }
-
-    private var displayDomain: String {
-        let raw = browserController.omniboxText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !raw.isEmpty, let url = URL(string: raw), let host = url.host, !host.isEmpty else {
-            return raw.isEmpty ? "Search or enter website" : raw
-        }
-        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
     public var body: some View {
@@ -85,50 +77,38 @@ public struct FloatingTopBar: View {
 
                 Spacer(minLength: 8)
 
-                // Center Capsule: Address & Search bar + hairline loading indicator overlaid below
+                // Center Capsule: Permanently mounted address & search TextField
                 HStack(spacing: 8) {
                     Image(systemName: isSecure ? "lock.fill" : "globe")
                         .font(.system(size: 12.5, weight: .medium))
                         .symbolRenderingMode(.hierarchical)
                         .foregroundStyle(Color.primary.opacity(0.62))
 
-                    ZStack(alignment: .center) {
-                        if isAddressFocused {
-                            TextField("Search or enter website", text: $browserController.omniboxText)
-                                .textFieldStyle(.plain)
-                                .font(.system(size: 13))
-                                .foregroundStyle(Color.primary)
-                                .multilineTextAlignment(.leading)
-                                .focused($isAddressFocused)
-                                .onSubmit {
-                                    let target = browserController.omniboxText
-                                    isAddressFocused = false
-                                    browserController.navigate(to: target)
-                                }
-                        } else {
-                            Text(displayDomain)
-                                .font(.system(size: 13))
-                                .foregroundStyle(
-                                    browserController.omniboxText.isEmpty
-                                        ? Color.primary.opacity(0.45)
-                                        : Color.primary.opacity(0.92)
-                                )
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .center)
-                                .contentShape(Rectangle())
-                                .onTapGesture {
-                                    isAddressFocused = true
-                                }
+                    TextField("Search anything or enter website", text: $browserController.omniboxText)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.primary)
+                        .focused($isAddressFocused)
+                        .onSubmit {
+                            let target = browserController.omniboxText
+                                .trimmingCharacters(in: .whitespacesAndNewlines)
+                            isAddressFocused = false
+                            guard !target.isEmpty else { return }
+                            browserController.navigate(to: target)
                         }
-                    }
 
-                    ChromeIconButton(
-                        systemName: isLoading ? "xmark" : "arrow.clockwise",
-                        helpText: isLoading ? "Stop Loading" : "Reload (⌘R)"
-                    ) {
-                        if isLoading {
+                    if isLoading {
+                        ChromeIconButton(
+                            systemName: "xmark",
+                            helpText: "Stop Loading"
+                        ) {
                             browserController.stopLoading()
-                        } else {
+                        }
+                    } else if !browserController.omniboxText.isEmpty {
+                        ChromeIconButton(
+                            systemName: "arrow.clockwise",
+                            helpText: "Reload (⌘R)"
+                        ) {
                             browserController.reload()
                         }
                     }
@@ -152,20 +132,21 @@ public struct FloatingTopBar: View {
 
                 Spacer(minLength: 8)
 
-                // Right Capsule: New Tab & Tab Overview / Command Palette
+                // Right Capsule: New Tab & Command / Extra Features Palette
                 HStack(spacing: 2) {
                     ChromeIconButton(
                         systemName: "plus",
                         helpText: "New Tab (⌘T)"
                     ) {
                         _ = browserController.openNewTab()
-                        isAddressFocused = true
+                        uiState.startSearchQuery = ""
+                        uiState.requestAddressFocus()
                     }
 
                     ChromeIconButton(
                         systemName: "command",
                         isActive: uiState.showCommandPalette,
-                        helpText: "Command Palette (⌘K)"
+                        helpText: "Commands & Features (⌘K)"
                     ) {
                         withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
                             uiState.showCommandPalette.toggle()
@@ -180,6 +161,7 @@ public struct FloatingTopBar: View {
             .padding(.leading, 80) // Clearance for native macOS traffic lights
             .padding(.trailing, 12)
             .padding(.top, 8)
+            .contentShape(Rectangle())
         }
     }
 }
