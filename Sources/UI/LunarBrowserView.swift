@@ -10,6 +10,8 @@ public final class LunarUIState: ObservableObject {
     @Published public var showCommandPalette: Bool = false
     @Published public var showSettings: Bool = false
     @Published public var showDownloads: Bool = false
+    @Published public var showBookmarks: Bool = false
+    @Published public var showWebsiteShortcuts: Bool = false
     @Published public var showPerformanceCenter: Bool = false
     @Published public var showOnboarding: Bool = false
     @Published public var isFocusMode: Bool = false
@@ -20,6 +22,18 @@ public final class LunarUIState: ObservableObject {
     @Published public var focusAddressToken: Int = 0
     @Published public var lastMemoryMessage: String = ""
     @Published public var privacyStatusMessage: String = ""
+    @Published public var profileNameDraft: String = ""
+    @Published public var profileEmailDraft: String = ""
+    @Published public var newProfileNameDraft: String = ""
+    @Published public var showNewProfileField: Bool = false
+    @Published public var historyFilterQuery: String = ""
+    @Published public var bookmarkFilterQuery: String = ""
+    @Published public var newBookmarkListName: String = ""
+    @Published public var selectedBookmarkListID: UUID?
+    @Published public var selectedSuggestionIndex: Int = -1
+    @Published public var shortcutTitleDraft: String = ""
+    @Published public var shortcutURLDraft: String = ""
+    @Published public var shortcutKeyDraft: String = ""
     @Published public var stealthPhrase: String = "Stealth time?"
     @Published public var latestMemoryMB: Double?
     @Published public var latestCPUSeconds: Double?
@@ -158,6 +172,54 @@ public struct LunarBrowserView: View {
                     .zIndex(30)
             }
 
+            if isAddressFocused {
+                let suggestions = browserController.profileManager.addressSuggestions(for: browserController.omniboxText)
+                if !suggestions.isEmpty {
+                    AddressSuggestionsDropdown(
+                        suggestions: suggestions,
+                        selectedIndex: uiState.selectedSuggestionIndex
+                    ) { entry in
+                        isAddressFocused = false
+                        uiState.selectedSuggestionIndex = -1
+                        browserController.navigate(to: entry.urlString)
+                    }
+                    .padding(.top, 52)
+                    .ignoresSafeArea(edges: .top)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                    .zIndex(28)
+                }
+            }
+
+            if uiState.showWebsiteShortcuts {
+                dismissBackdrop { uiState.showWebsiteShortcuts = false }
+                WebsiteShortcutsPopover(
+                    browserController: browserController,
+                    profileManager: browserController.profileManager,
+                    uiState: uiState
+                )
+                .padding(.top, 54)
+                .padding(.trailing, 180)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .ignoresSafeArea(edges: .top)
+                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .topTrailing)))
+                .zIndex(30)
+            }
+
+            if uiState.showBookmarks {
+                dismissBackdrop { uiState.showBookmarks = false }
+                LunarBookmarksPopover(
+                    browserController: browserController,
+                    profileManager: browserController.profileManager,
+                    uiState: uiState
+                )
+                .padding(.top, 54)
+                .padding(.leading, 186)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .ignoresSafeArea(edges: .top)
+                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .topLeading)))
+                .zIndex(30)
+            }
+
             if uiState.showDownloads {
                 dismissBackdrop { uiState.showDownloads = false }
                 downloadsPanel
@@ -231,6 +293,17 @@ public struct LunarBrowserView: View {
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showOnboarding)
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showCommandPalette)
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showSettings)
+        .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showBookmarks)
+        .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showWebsiteShortcuts)
+        .background(
+            WebsiteShortcutKeyMonitorView { key in
+                if let shortcut = browserController.profileManager.websiteShortcut(forKey: key) {
+                    _ = browserController.openNewTab(urlString: shortcut.urlString, isDisposable: false)
+                    return true
+                }
+                return false
+            }
+        )
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showDownloads)
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showPerformanceCenter)
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.isFocusMode)

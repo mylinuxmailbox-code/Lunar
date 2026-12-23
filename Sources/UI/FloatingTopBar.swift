@@ -7,6 +7,7 @@ import SwiftUI
 public struct FloatingTopBar: View {
     @ObservedObject var browserController: BrowserController
     @ObservedObject var tabManager: TabManager
+    @ObservedObject var profileManager: LunarProfileManager
     @ObservedObject var uiState: LunarUIState
     @FocusState.Binding var isAddressFocused: Bool
     let namespace: Namespace.ID
@@ -19,6 +20,7 @@ public struct FloatingTopBar: View {
     ) {
         self.browserController = browserController
         self.tabManager = browserController.tabManager
+        self.profileManager = browserController.profileManager
         self.uiState = uiState
         self._isAddressFocused = isAddressFocused
         self.namespace = namespace
@@ -77,6 +79,60 @@ public struct FloatingTopBar: View {
                 .glassEffect(.regular.interactive(), in: .capsule)
                 .glassEffectID("lunar-capsule-nav", in: namespace)
 
+                // Separate Bookmarks circle immediately right of Back/Forward capsule
+                ChromeIconButton(
+                    systemName: "bookmark",
+                    isActive: uiState.showBookmarks,
+                    helpText: "Bookmark Lists"
+                ) {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                        uiState.showBookmarks.toggle()
+                        if uiState.showBookmarks {
+                            uiState.showCommandPalette = false
+                            uiState.showSettings = false
+                            uiState.showDownloads = false
+                            uiState.showPerformanceCenter = false
+                        }
+                    }
+                }
+                .frame(width: 36, height: 36)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectID("lunar-circle-bookmarks", in: namespace)
+
+                // Separate Star circle immediately right of Bookmarks circle
+                let activeURL = browserController.omniboxText
+                let isWebURL = activeURL.hasPrefix("http://") || activeURL.hasPrefix("https://")
+                let starred = isWebURL && profileManager.isStarred(activeURL)
+                ChromeIconButton(
+                    systemName: starred ? "star.fill" : "star",
+                    isActive: starred,
+                    helpText: isWebURL
+                        ? (starred ? "Remove Star" : "Star This Site")
+                        : "Open Starred Websites"
+                ) {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.82)) {
+                        if isWebURL {
+                            _ = profileManager.toggleStar(urlString: activeURL, title: activeTab?.title)
+                        } else {
+                            uiState.settingsTab = .starred
+                            uiState.showSettings = true
+                            uiState.showBookmarks = false
+                            uiState.showCommandPalette = false
+                            uiState.showDownloads = false
+                        }
+                    }
+                }
+                .frame(width: 36, height: 36)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectID("lunar-circle-star", in: namespace)
+                .contextMenu {
+                    Button("Open Starred Websites") {
+                        uiState.settingsTab = .starred
+                        uiState.showSettings = true
+                        uiState.showBookmarks = false
+                    }
+                }
+
                 Spacer(minLength: 8)
 
                 // Center Capsule: Permanently mounted address & search TextField
@@ -91,12 +147,54 @@ public struct FloatingTopBar: View {
                         .font(.system(size: 13))
                         .foregroundStyle(Color.primary)
                         .focused($isAddressFocused)
-                        .onSubmit {
-                            let target = browserController.omniboxText
-                                .trimmingCharacters(in: .whitespacesAndNewlines)
+                        .onChange(of: isAddressFocused) { _, focused in
+                            if focused {
+                                uiState.selectedSuggestionIndex = -1
+                                // Auto-select entire URL on click/focus so deleting or copying is instant.
+                                DispatchQueue.main.async {
+                                    NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
+                                }
+                            } else {
+                                uiState.selectedSuggestionIndex = -1
+                            }
+                        }
+                        .onChange(of: browserController.omniboxText) { _, _ in
+                            uiState.selectedSuggestionIndex = -1
+                        }
+                        .onKeyPress(.downArrow) {
+                            let count = profileManager.addressSuggestions(for: browserController.omniboxText).count
+                            guard isAddressFocused, count > 0 else { return .ignored }
+                            uiState.selectedSuggestionIndex = (uiState.selectedSuggestionIndex + 1) % count
+                            return .handled
+                        }
+                        .onKeyPress(.upArrow) {
+                            let count = profileManager.addressSuggestions(for: browserController.omniboxText).count
+                            guard isAddressFocused, count > 0 else { return .ignored }
+                            uiState.selectedSuggestionIndex = uiState.selectedSuggestionIndex <= 0
+                                ? count - 1
+                                : uiState.selectedSuggestionIndex - 1
+                            return .handled
+                        }
+                        .onKeyPress(.escape) {
+                            guard isAddressFocused else { return .ignored }
                             isAddressFocused = false
-                            guard !target.isEmpty else { return }
-                            browserController.navigate(to: target)
+                            uiState.selectedSuggestionIndex = -1
+                            return .handled
+                        }
+                        .onSubmit {
+                            let suggestions = profileManager.addressSuggestions(for: browserController.omniboxText)
+                            let chosen: String
+                            if uiState.selectedSuggestionIndex >= 0,
+                               uiState.selectedSuggestionIndex < suggestions.count {
+                                chosen = suggestions[uiState.selectedSuggestionIndex].urlString
+                            } else {
+                                chosen = browserController.omniboxText
+                                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                            }
+                            uiState.selectedSuggestionIndex = -1
+                            isAddressFocused = false
+                            guard !chosen.isEmpty else { return }
+                            browserController.navigate(to: chosen)
                         }
 
                     if isLoading {
@@ -134,6 +232,27 @@ public struct FloatingTopBar: View {
 
                 Spacer(minLength: 8)
 
+                // Separate Website Shortcuts circle left of Downloads
+                ChromeIconButton(
+                    systemName: "keyboard",
+                    isActive: uiState.showWebsiteShortcuts,
+                    helpText: "Website Shortcuts (⌥⌘ + Key)"
+                ) {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                        uiState.showWebsiteShortcuts.toggle()
+                        if uiState.showWebsiteShortcuts {
+                            uiState.showBookmarks = false
+                            uiState.showCommandPalette = false
+                            uiState.showSettings = false
+                            uiState.showDownloads = false
+                            uiState.showPerformanceCenter = false
+                        }
+                    }
+                }
+                .frame(width: 36, height: 36)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectID("lunar-circle-shortcuts", in: namespace)
+
                 // Separate Downloads circle immediately left of the right capsule
                 ChromeIconButton(
                     systemName: "arrow.down",
@@ -144,6 +263,7 @@ public struct FloatingTopBar: View {
                         uiState.showDownloads.toggle()
                         if uiState.showDownloads {
                             uiState.showCommandPalette = false
+                            uiState.showBookmarks = false
                             uiState.showSettings = false
                             uiState.showPerformanceCenter = false
                         }
@@ -176,8 +296,25 @@ public struct FloatingTopBar: View {
                     }
 
                     ChromeIconButton(
+                        systemName: "person.crop.circle",
+                        isActive: uiState.showSettings && uiState.settingsTab == .profile,
+                        helpText: "Lunar Profile & Accounts"
+                    ) {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                            if uiState.showSettings && uiState.settingsTab == .profile {
+                                uiState.showSettings = false
+                            } else {
+                                uiState.settingsTab = .profile
+                                uiState.showSettings = true
+                                uiState.showCommandPalette = false
+                                uiState.showDownloads = false
+                            }
+                        }
+                    }
+
+                    ChromeIconButton(
                         systemName: "gearshape",
-                        isActive: uiState.showSettings,
+                        isActive: uiState.showSettings && uiState.settingsTab != .profile,
                         helpText: "Settings (⌘,)"
                     ) {
                         withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {

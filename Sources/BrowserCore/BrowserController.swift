@@ -32,6 +32,8 @@ public final class BrowserController: NSObject, ObservableObject {
     public let timingRecorder: NavigationTimingRecorder
     public let downloadManager: DownloadManager
     public let quickActionsStore: QuickActionsStore
+    public let profileManager: LunarProfileManager
+    public let extensionsManager: LunarExtensionsManager
 
     /// Memorable short phrases shown on Stealth Mode start screens instead of "Lunar."
     public static let stealthPhrases: [String] = [
@@ -63,7 +65,9 @@ public final class BrowserController: NSObject, ObservableObject {
         networkEngine: NetworkEngine? = nil,
         settings: AppSettings = SettingsStore.load(),
         deferInitialTab: Bool = false,
-        timingRecorder: NavigationTimingRecorder = NavigationTimingRecorder()
+        timingRecorder: NavigationTimingRecorder = NavigationTimingRecorder(),
+        profileManager: LunarProfileManager = LunarProfileManager(),
+        extensionsManager: LunarExtensionsManager = LunarExtensionsManager()
     ) {
         self.workspaceManager = workspaceManager
         self.tabManager = tabManager
@@ -77,6 +81,8 @@ public final class BrowserController: NSObject, ObservableObject {
         self.timingRecorder = timingRecorder
         self.downloadManager = DownloadManager()
         self.quickActionsStore = QuickActionsStore()
+        self.profileManager = profileManager
+        self.extensionsManager = extensionsManager
         self.settings = settings
         super.init()
 
@@ -319,6 +325,21 @@ public final class BrowserController: NSObject, ObservableObject {
         }
     }
 
+    public func openAccountProvider(_ provider: ConnectedAccountProvider, openManageIfLinked: Bool = true) {
+        let acct = profileManager.account(for: provider)
+        let targetURL = (openManageIfLinked && acct.isLinked) ? provider.manageURL : provider.signInURL
+        _ = openNewTab(urlString: targetURL.absoluteString, isDisposable: false)
+    }
+
+    /// Opens macOS System Settings directly to the Apple Account pane; falls back to account.apple.com.
+    public func openAppleIDSystemSettings() {
+        if let settingsURL = ConnectedAccountProvider.appleID.systemSettingsURL,
+           NSWorkspace.shared.open(settingsURL) {
+            return
+        }
+        openAccountProvider(.appleID, openManageIfLinked: false)
+    }
+
     public func randomStealthPhrase() -> String {
         Self.stealthPhrases.randomElement() ?? "Stealth time?"
     }
@@ -347,7 +368,8 @@ public final class BrowserController: NSObject, ObservableObject {
             dataStore: store,
             contentBlocker: contentBlocker,
             contentBlockingEnabled: profile.contentBlockingEnabled,
-            cssOverride: ""
+            cssOverride: "",
+            webExtensionController: tab?.isDisposable == true ? nil : extensionsManager.webExtensionController
         )
         wv.navigationDelegate = self
         let adapter = WebKitEngineAdapter(webView: wv)
@@ -459,7 +481,18 @@ extension BrowserController: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         webView.needsDisplay = true
         if let id = tabID(for: webView) {
-            tabManager.updateTab(id: id, title: webView.title, urlString: webView.url?.absoluteString, isLoading: false)
+            let tab = tabManager.tabs.first(where: { $0.id == id })
+            let urlStr = webView.url?.absoluteString
+            tabManager.updateTab(id: id, title: webView.title, urlString: urlStr, isLoading: false)
+            if let url = webView.url {
+                let query = LunarProfileManager.extractSearchQuery(from: url)
+                profileManager.recordVisit(
+                    urlString: url.absoluteString,
+                    title: webView.title,
+                    searchQuery: query,
+                    isStealth: tab?.isDisposable == true
+                )
+            }
             // Read-only W3C Navigation Timing query (DOMContentLoaded is NOT visual readiness).
             webView.evaluateJavaScript(
                 "(function(){const e=performance.getEntriesByType('navigation')[0];return e?e.domContentLoadedEventEnd:null;})()"

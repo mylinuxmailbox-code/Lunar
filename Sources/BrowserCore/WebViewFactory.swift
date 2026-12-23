@@ -16,10 +16,14 @@ public enum WebViewFactory {
         dataStore: WKWebsiteDataStore,
         contentBlocker: ContentBlocker,
         contentBlockingEnabled: Bool,
-        cssOverride: String = ""
+        cssOverride: String = "",
+        webExtensionController: WKWebExtensionController? = nil
     ) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = dataStore
+        if let webExtensionController {
+            config.webExtensionController = webExtensionController
+        }
         // Match the host Mac's actual installed Safari version so sites don't treat WKWebView
         // as an unsupported legacy browser (never spoofs an artificial version).
         if let safariToken = Self.hostSafariUserAgentToken() {
