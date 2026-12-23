@@ -287,7 +287,7 @@ public final class BrowserController: NSObject, ObservableObject {
     }
 
     public func applyThemeToAllTabs() {
-        let css = resolvedTheme.overrideCSS
+        let css = settings.isAdaptiveDarkModeEnabled ? resolvedTheme.overrideCSS : ""
         let encoded = WebViewFactory.jsonEncode(css)
         let script = """
         (function() {
@@ -388,7 +388,7 @@ public final class BrowserController: NSObject, ObservableObject {
             dataStore: store,
             contentBlocker: contentBlocker,
             contentBlockingEnabled: profile.contentBlockingEnabled,
-            cssOverride: resolvedTheme.overrideCSS
+            cssOverride: settings.isAdaptiveDarkModeEnabled ? resolvedTheme.overrideCSS : ""
         )
         wv.navigationDelegate = self
         let adapter = WebKitEngineAdapter(webView: wv)

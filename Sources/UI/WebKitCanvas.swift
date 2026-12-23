@@ -13,7 +13,6 @@ public struct WebKitCanvas: NSViewRepresentable {
 
     public func makeNSView(context: Context) -> NSView {
         let host = NSView(frame: .zero)
-        host.wantsLayer = true
         if let webView {
             attach(webView, to: host)
         }
