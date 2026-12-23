@@ -360,14 +360,20 @@ struct BrowserCoreTests {
         #expect(store.actions.first(where: { $0.id == "close-tab" })?.isEnabled == true)
     }
 
-    @Test("Optional integrations report honest statuses and graceful fallback")
+    @Test("Optional integrations report honest statuses and official download links")
     func optionalIntegrationsGracefulFallback() {
         let proton = OptionalIntegrations.protonVPNStatus()
         let bitwarden = OptionalIntegrations.bitwardenStatus()
+        let ublock = OptionalIntegrations.uBlockOriginLiteStatus()
+
         #expect(proton.bundleIdentifier == OptionalIntegrations.protonVPNBundleID)
+        #expect(proton.downloadURL.absoluteString == "https://protonvpn.com/download-macos")
         #expect(bitwarden.bundleIdentifier == OptionalIntegrations.bitwardenBundleID)
+        #expect(bitwarden.downloadURL.absoluteString == "https://bitwarden.com/download/")
+        #expect(ublock.downloadURL.absoluteString == "https://apps.apple.com/app/ublock-origin-lite/id6745342698")
+        #expect(ublock.downloadLabel == "App Store")
         #expect(!proton.limitationNote.isEmpty)
         #expect(!bitwarden.limitationNote.isEmpty)
-        #expect(OptionalIntegrations.originLiteNote().contains("GPL-3.0"))
+        #expect(!ublock.limitationNote.isEmpty)
     }
 }

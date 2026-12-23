@@ -145,11 +145,9 @@ public struct LunarSettingsView: View {
             }
 
             sectionHeader("Optional Integrations")
+            integrationRow(status: OptionalIntegrations.uBlockOriginLiteStatus())
             integrationRow(status: OptionalIntegrations.protonVPNStatus())
             integrationRow(status: OptionalIntegrations.bitwardenStatus())
-            Text(OptionalIntegrations.originLiteNote())
-                .font(.system(size: 11))
-                .foregroundStyle(Color.primary.opacity(0.50))
         }
     }
 
@@ -284,15 +282,14 @@ public struct LunarSettingsView: View {
             HStack {
                 Text(status.name)
                     .font(.system(size: 12.5, weight: .medium))
-                Spacer()
                 if status.isInstalled {
-                    pillButton("Open") {
-                        _ = OptionalIntegrations.launchApp(bundleIdentifier: status.bundleIdentifier)
-                    }
-                } else {
-                    Text("Not installed")
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.primary.opacity(0.45))
+                    Text("Installed")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(Color.primary.opacity(0.50))
+                }
+                Spacer()
+                pillButton(status.isInstalled ? "Open" : status.downloadLabel) {
+                    OptionalIntegrations.openOrDownload(status)
                 }
             }
             Text(status.limitationNote)
