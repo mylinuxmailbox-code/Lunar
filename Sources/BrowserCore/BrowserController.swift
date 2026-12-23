@@ -4,7 +4,6 @@ import Foundation
 import NetworkEngine
 import PrivacyEngine
 import Shared
-import ThemeEngine
 import WebKit
 
 /// Central browser controller owning tabs, workspaces, engine adapters, privacy/network engines,
@@ -28,7 +27,6 @@ public final class BrowserController: NSObject, ObservableObject {
     public let tabManager: TabManager
     public let contentBlocker: ContentBlocker
     public let lifecycleManager: TabLifecycleManager
-    public let themeManager: ThemeManager
     public let privacyEngine: PrivacyEngine
     public let networkEngine: NetworkEngine
     public let timingRecorder: NavigationTimingRecorder
@@ -61,7 +59,6 @@ public final class BrowserController: NSObject, ObservableObject {
     public init(
         workspaceManager: WorkspaceManager = WorkspaceManager(),
         tabManager: TabManager = TabManager(),
-        themeManager: ThemeManager? = nil,
         privacyEngine: PrivacyEngine = PrivacyEngine(),
         networkEngine: NetworkEngine? = nil,
         settings: AppSettings = SettingsStore.load(),
@@ -72,7 +69,6 @@ public final class BrowserController: NSObject, ObservableObject {
         self.tabManager = tabManager
         self.contentBlocker = ContentBlocker()
         self.lifecycleManager = TabLifecycleManager(maxSnapshotEntries: settings.maxSnapshotCacheEntries)
-        self.themeManager = themeManager ?? ThemeManager(initialThemeID: settings.activeThemeID)
         self.privacyEngine = privacyEngine
         self.networkEngine = networkEngine ?? NetworkEngine(
             prefetchEnabled: settings.prefetchEnabled,
@@ -96,33 +92,16 @@ public final class BrowserController: NSObject, ObservableObject {
         }
     }
 
-    public var resolvedTheme: InstalledTheme {
-        themeManager.resolveTheme(for: settings.appearanceMode)
-    }
-
-    public var activeTokens: LunarThemeTokens {
-        LunarThemeTokens.derive(from: resolvedTheme.manifest)
-    }
-
     public func ensureInitialTabIfNeeded() {
         if tabManager.tabs.isEmpty {
             _ = openNewTab(urlString: "about:newtab")
         }
     }
 
-    public func selectTheme(id: String) {
-        themeManager.selectTheme(id: id)
-        var updated = settings
-        updated.activeThemeID = themeManager.activeThemeID
-        settings = updated
-        applyThemeToAllTabs()
-    }
-
     public func setAppearanceMode(_ mode: AppearanceMode) {
         var updated = settings
         updated.appearanceMode = mode
         settings = updated
-        applyThemeToAllTabs()
     }
 
     /// Pure read-only lookup — never allocates or triggers loads during SwiftUI body evaluation.
@@ -249,18 +228,13 @@ public final class BrowserController: NSObject, ObservableObject {
         verticalSide: VerticalTabSide,
         searchEngine: SearchEngine,
         aiPersonality: AIPersonality,
-        themeID: String? = nil,
         appearanceMode: AppearanceMode? = nil
     ) {
-        if let themeID {
-            themeManager.selectTheme(id: themeID)
-        }
         var updated = settings
         updated.tabLayout = tabLayout
         updated.verticalTabSide = verticalSide
         updated.setSearchEngine(searchEngine)
         updated.aiPersonality = aiPersonality
-        updated.activeThemeID = themeManager.activeThemeID
         if let appearanceMode {
             updated.appearanceMode = appearanceMode
         }
@@ -286,23 +260,7 @@ public final class BrowserController: NSObject, ObservableObject {
         suspendExcessInactiveTabs()
     }
 
-    public func applyThemeToAllTabs() {
-        let css = settings.isAdaptiveDarkModeEnabled ? resolvedTheme.overrideCSS : ""
-        let encoded = WebViewFactory.jsonEncode(css)
-        let script = """
-        (function() {
-            const id = 'lunar-theme-override';
-            const parent = document.head || document.documentElement;
-            if (!parent) { return; }
-            let el = document.getElementById(id);
-            if (!el) { el = document.createElement('style'); el.id = id; parent.appendChild(el); }
-            el.textContent = \(encoded);
-        })();
-        """
-        for adapter in adapters.values {
-            adapter.webView.evaluateJavaScript(script, completionHandler: nil)
-        }
-    }
+    public func applyThemeToAllTabs() {}
 
     public func extractActivePageText() async -> String {
         guard let adapter = activeAdapter else { return "" }
@@ -388,7 +346,7 @@ public final class BrowserController: NSObject, ObservableObject {
             dataStore: store,
             contentBlocker: contentBlocker,
             contentBlockingEnabled: profile.contentBlockingEnabled,
-            cssOverride: settings.isAdaptiveDarkModeEnabled ? resolvedTheme.overrideCSS : ""
+            cssOverride: ""
         )
         wv.navigationDelegate = self
         let adapter = WebKitEngineAdapter(webView: wv)

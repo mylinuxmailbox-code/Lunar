@@ -233,6 +233,15 @@ public struct LunarBrowserView: View {
         .onChange(of: uiState.focusAddressToken) { _, _ in
             isAddressFocused = true
         }
+        .preferredColorScheme(preferredScheme)
+    }
+
+    private var preferredScheme: ColorScheme? {
+        switch browserController.settings.appearanceMode {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
     }
 
     private func dismissBackdrop(_ action: @escaping () -> Void) -> some View {

@@ -1,7 +1,6 @@
 import BrowserCore
 import Shared
 import SwiftUI
-import ThemeEngine
 
 @MainActor
 public final class LunarOnboardingState: ObservableObject {
@@ -199,6 +198,9 @@ public struct LunarOnboardingView: View {
             Text("Appearance")
                 .font(.system(size: 22, weight: .semibold))
                 .tracking(-0.4)
+            Text("Choose System, Light, or Dark. Lunar adapts natively with Liquid Glass.")
+                .font(.system(size: 12.5))
+                .foregroundStyle(Color.primary.opacity(0.55))
             Picker("", selection: Binding(
                 get: { browserController.settings.appearanceMode },
                 set: { browserController.setAppearanceMode($0) }
@@ -207,33 +209,6 @@ public struct LunarOnboardingView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-
-            VStack(spacing: 6) {
-                ForEach(browserController.themeManager.themes) { theme in
-                    let selected = browserController.themeManager.activeThemeID == theme.id
-                    Button {
-                        browserController.selectTheme(id: theme.id)
-                    } label: {
-                        HStack {
-                            Text(theme.manifest.name)
-                                .font(.system(size: 13, weight: selected ? .semibold : .regular))
-                            Spacer()
-                            if selected {
-                                Image(systemName: "checkmark")
-                                    .font(.system(size: 12, weight: .semibold))
-                            }
-                        }
-                        .padding(.horizontal, 12)
-                        .frame(height: 32)
-                        .background(
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(selected ? Color.primary.opacity(0.10) : Color.clear)
-                        )
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
         }
     }
 

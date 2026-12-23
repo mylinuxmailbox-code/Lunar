@@ -4,7 +4,6 @@ import NetworkEngine
 import PrivacyEngine
 import Shared
 import Testing
-import ThemeEngine
 import VideoEngine
 
 @Suite("BrowserCore & VideoEngine Tests")
@@ -207,11 +206,9 @@ struct BrowserCoreTests {
             verticalSide: .left,
             searchEngine: .brave,
             aiPersonality: .balanced,
-            themeID: "lunar-paper",
             appearanceMode: .light
         )
         #expect(controller.settings.hasCompletedOnboarding == true)
-        #expect(controller.settings.activeThemeID == "lunar-paper")
         #expect(controller.settings.appearanceMode == .light)
         #expect(controller.tabManager.tabs.count == 1)
     }

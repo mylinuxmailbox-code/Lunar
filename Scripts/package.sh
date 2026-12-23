@@ -12,7 +12,6 @@ cd "$ROOT_DIR"
 
 BIN_DIR="$(swift build -c release ${SWIFT_BUILD_FLAGS:-} --show-bin-path)"
 EXECUTABLE_PATH="${BIN_DIR}/${APP_NAME}"
-CLI_PATH="${BIN_DIR}/lunar-theme-cli"
 
 if [[ ! -x "${EXECUTABLE_PATH}" ]]; then
     echo "Error: Lunar binary not found at ${EXECUTABLE_PATH}" >&2
@@ -30,12 +29,6 @@ mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 cp "${EXECUTABLE_PATH}" "${MACOS_DIR}/${APP_NAME}"
 chmod +x "${MACOS_DIR}/${APP_NAME}"
 
-if [[ -x "${CLI_PATH}" ]]; then
-    cp "${CLI_PATH}" "${MACOS_DIR}/lunar-theme-cli"
-    chmod +x "${MACOS_DIR}/lunar-theme-cli"
-fi
-
-# Copy SwiftPM resource bundles (contains Shaders.metal) into Contents/Resources
 for bundle in "${BIN_DIR}"/*.bundle; do
     if [[ -d "${bundle}" ]]; then
         cp -R "${bundle}" "${RESOURCES_DIR}/"
@@ -73,62 +66,6 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
     <string>${MIN_MACOS}</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
-    <key>NSScreenCaptureUsageDescription</key>
-    <string>Lunar uses ScreenCaptureKit only when MetalFX video upscaling or post-processing is enabled by you.</string>
-    <key>CFBundleDocumentTypes</key>
-    <array>
-        <dict>
-            <key>CFBundleTypeName</key>
-            <string>Lunar Theme Archive</string>
-            <key>CFBundleTypeRole</key>
-            <string>Viewer</string>
-            <key>LSItemContentTypes</key>
-            <array>
-                <string>com.lunar.theme</string>
-                <string>com.profari.theme</string>
-            </array>
-        </dict>
-    </array>
-    <key>UTExportedTypeDeclarations</key>
-    <array>
-        <dict>
-            <key>UTTypeIdentifier</key>
-            <string>com.lunar.theme</string>
-            <key>UTTypeDescription</key>
-            <string>Lunar Theme Archive</string>
-            <key>UTTypeConformsTo</key>
-            <array>
-                <string>public.zip-archive</string>
-            </array>
-            <key>UTTypeTagSpecification</key>
-            <dict>
-                <key>public.filename-extension</key>
-                <array>
-                    <string>lunartheme</string>
-                </array>
-            </dict>
-        </dict>
-    </array>
-    <key>UTImportedTypeDeclarations</key>
-    <array>
-        <dict>
-            <key>UTTypeIdentifier</key>
-            <string>com.profari.theme</string>
-            <key>UTTypeDescription</key>
-            <string>Legacy ProFari Theme Archive</string>
-            <key>UTTypeConformsTo</key>
-            <array>
-                <string>public.zip-archive</string>
-            </array>
-            <key>UTTypeTagSpecification</key>
-            <dict>
-                <key>public.filename-extension</key>
-                <array>
-                    <string>profaritheme</string>
-                </array>
-            </dict>
-        </dict>
-    </array>
 </dict>
 </plist>
 EOF

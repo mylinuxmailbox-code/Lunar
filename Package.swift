@@ -8,7 +8,6 @@ let package = Package(
     ],
     products: [
         .executable(name: "Lunar", targets: ["LunarApp"]),
-        .executable(name: "lunar-theme-cli", targets: ["LunarThemeCLI"]),
         .library(name: "Shared", targets: ["Shared"]),
         .library(name: "BrowserCore", targets: ["BrowserCore"]),
         .library(name: "BrowserEngineAdapter", targets: ["BrowserEngineAdapter"]),
@@ -16,24 +15,13 @@ let package = Package(
         .library(name: "NetworkEngine", targets: ["NetworkEngine"]),
         .library(name: "MetalEngine", targets: ["MetalEngine"]),
         .library(name: "VideoEngine", targets: ["VideoEngine"]),
-        .library(name: "ThemeEngine", targets: ["ThemeEngine"]),
         .library(name: "AIEngine", targets: ["AIEngine"]),
-        .library(name: "BrowserUI", targets: ["BrowserUI"]),
         .library(name: "UI", targets: ["UI"])
     ],
     targets: [
         .target(
             name: "Shared",
             path: "Sources/Shared"
-        ),
-        .target(
-            name: "ThemeEngine",
-            dependencies: ["Shared"],
-            path: "Sources/ThemeEngine",
-            linkerSettings: [
-                .linkedFramework("JavaScriptCore"),
-                .linkedFramework("AppKit")
-            ]
         ),
         .target(
             name: "PrivacyEngine",
@@ -71,7 +59,7 @@ let package = Package(
         ),
         .target(
             name: "BrowserCore",
-            dependencies: ["Shared", "ThemeEngine", "BrowserEngineAdapter", "PrivacyEngine", "NetworkEngine"],
+            dependencies: ["Shared", "BrowserEngineAdapter", "PrivacyEngine", "NetworkEngine"],
             path: "Sources/BrowserCore",
             linkerSettings: [
                 .linkedFramework("AppKit"),
@@ -98,17 +86,6 @@ let package = Package(
             path: "Sources/AIEngine"
         ),
         .target(
-            name: "BrowserUI",
-            dependencies: ["Shared", "BrowserCore", "MetalEngine", "VideoEngine", "ThemeEngine", "AIEngine", "PrivacyEngine", "NetworkEngine"],
-            path: "Sources/BrowserUI",
-            linkerSettings: [
-                .linkedFramework("AppKit"),
-                .linkedFramework("SwiftUI"),
-                .linkedFramework("WebKit"),
-                .linkedFramework("UniformTypeIdentifiers")
-            ]
-        ),
-        .target(
             name: "UI",
             dependencies: ["Shared", "BrowserCore"],
             path: "Sources/UI",
@@ -120,32 +97,22 @@ let package = Package(
         ),
         .executableTarget(
             name: "LunarApp",
-            dependencies: ["Shared", "BrowserCore", "UI", "BrowserUI", "MetalEngine", "VideoEngine", "ThemeEngine", "AIEngine", "PrivacyEngine", "NetworkEngine"],
+            dependencies: ["Shared", "BrowserCore", "UI"],
             path: "Sources/LunarApp",
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI")
             ]
         ),
-        .executableTarget(
-            name: "LunarThemeCLI",
-            dependencies: ["Shared", "ThemeEngine"],
-            path: "Sources/LunarThemeCLI"
-        ),
         .testTarget(
             name: "BrowserCoreTests",
-            dependencies: ["BrowserCore", "BrowserEngineAdapter", "PrivacyEngine", "NetworkEngine", "Shared", "ThemeEngine", "VideoEngine"],
+            dependencies: ["BrowserCore", "BrowserEngineAdapter", "PrivacyEngine", "NetworkEngine", "Shared", "VideoEngine"],
             path: "Tests/BrowserCoreTests"
         ),
         .testTarget(
             name: "MetalEngineTests",
             dependencies: ["MetalEngine", "Shared"],
             path: "Tests/MetalEngineTests"
-        ),
-        .testTarget(
-            name: "ThemeEngineTests",
-            dependencies: ["ThemeEngine", "Shared"],
-            path: "Tests/ThemeEngineTests"
         ),
         .testTarget(
             name: "AIEngineTests",

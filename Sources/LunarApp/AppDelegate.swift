@@ -1,7 +1,6 @@
 import AppKit
 import BrowserCore
 import Shared
-import ThemeEngine
 import UI
 
 @MainActor
@@ -11,7 +10,6 @@ public final class LunarAppDelegate: NSObject, NSApplicationDelegate {
 
     public override init() {
         var settings = SettingsStore.load()
-        // Keep the Liquid Glass shell focused: no stale popovers or forced onboarding block.
         settings.hasCompletedOnboarding = true
         self.browserController = BrowserController(settings: settings, deferInitialTab: false)
         super.init()
@@ -33,16 +31,5 @@ public final class LunarAppDelegate: NSObject, NSApplicationDelegate {
             NSApp.windows.first(where: { $0.canBecomeMain })?.makeKeyAndOrderFront(nil)
         }
         return true
-    }
-
-    public func application(_ application: NSApplication, open urls: [URL]) {
-        for url in urls where ThemeArchive.isSupportedArchive(url) {
-            do {
-                let installed = try browserController.themeManager.installArchive(at: url)
-                browserController.selectTheme(id: installed.id)
-            } catch {
-                LunarLogger.theme.error("Failed to install theme \(url.lastPathComponent): \(error.localizedDescription)")
-            }
-        }
     }
 }

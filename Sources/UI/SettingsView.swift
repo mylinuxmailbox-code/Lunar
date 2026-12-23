@@ -1,7 +1,6 @@
 import BrowserCore
 import Shared
 import SwiftUI
-import ThemeEngine
 
 public enum LunarSettingsTab: String, CaseIterable, Identifiable, Sendable {
     case general = "General"
@@ -257,7 +256,7 @@ public struct LunarSettingsView: View {
 
     private var appearanceTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            settingsRow("Mode") {
+            settingsRow("Appearance") {
                 Picker("", selection: Binding(
                     get: { browserController.settings.appearanceMode },
                     set: { browserController.setAppearanceMode($0) }
@@ -266,20 +265,11 @@ public struct LunarSettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 220)
+                .frame(width: 240)
             }
-            settingsRow("Theme") {
-                Picker("", selection: Binding(
-                    get: { browserController.themeManager.activeThemeID },
-                    set: { browserController.selectTheme(id: $0) }
-                )) {
-                    ForEach(browserController.themeManager.themes) { theme in
-                        Text(theme.manifest.name).tag(theme.id)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 170)
-            }
+            Text("Uses native macOS appearance with Liquid Glass.")
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color.primary.opacity(0.48))
         }
     }
 
