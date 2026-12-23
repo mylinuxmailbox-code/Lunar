@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_BUNDLE="${ROOT_DIR}/Lunar.app"
-BG_PNG="${ROOT_DIR}/Resources/Assets/dmg-background.png"
+BG_TIFF="${ROOT_DIR}/Resources/Assets/dmg-background.tiff"
 DMG_OUT="${ROOT_DIR}/Lunar.dmg"
 RW_DMG="/tmp/Lunar-rw.dmg"
 STAGING="/tmp/lunar-dmg-staging"
@@ -14,14 +14,16 @@ if [[ ! -d "${APP_BUNDLE}" ]]; then
     exit 1
 fi
 
+if [[ ! -f "${BG_TIFF}" ]]; then
+    swift "${ROOT_DIR}/Scripts/generate-dmg-bg.swift" "${ROOT_DIR}/Resources/Assets"
+fi
+
 rm -rf "${STAGING}" "${RW_DMG}" "${DMG_OUT}"
 mkdir -p "${STAGING}/.background"
 
 cp -R "${APP_BUNDLE}" "${STAGING}/Lunar.app"
 ln -s /Applications "${STAGING}/Applications"
-if [[ -f "${BG_PNG}" ]]; then
-    cp "${BG_PNG}" "${STAGING}/.background/dmg-background.png"
-fi
+cp "${BG_TIFF}" "${STAGING}/.background/dmg-background.tiff"
 
 # Create read-write DMG sized comfortably above app contents
 hdiutil create -volname "${VOL_NAME}" -srcfolder "${STAGING}" -ov -format UDRW -size 60m "${RW_DMG}"
@@ -41,12 +43,12 @@ tell application "Finder"
         set current view of container window to icon view
         set toolbar visible of container window to false
         set statusbar visible of container window to false
-        set the bounds of container window to {240, 180, 840, 560}
+        set the bounds of container window to {240, 180, 840, 588}
         set viewOptions to the icon view options of container window
         set arrangement of viewOptions to not arranged
         set icon size of viewOptions to 96
         set text size of viewOptions to 13
-        set background picture of viewOptions to file ".background:dmg-background.png"
+        set background picture of viewOptions to file ".background:dmg-background.tiff"
         set position of item "Lunar.app" of container window to {165, 190}
         set position of item "Applications" of container window to {435, 190}
         close
