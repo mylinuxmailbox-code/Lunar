@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP_BUNDLE="${ROOT_DIR}/Lunar.app"
+BG_PNG="${ROOT_DIR}/Resources/Assets/dmg-background.png"
+DMG_OUT="${ROOT_DIR}/Lunar.dmg"
+RW_DMG="/tmp/Lunar-rw.dmg"
+STAGING="/tmp/lunar-dmg-staging"
+VOL_NAME="Lunar"
+
+if [[ ! -d "${APP_BUNDLE}" ]]; then
+    echo "Error: Lunar.app not found. Run ./build.sh first." >&2
+    exit 1
+fi
+
+rm -rf "${STAGING}" "${RW_DMG}" "${DMG_OUT}"
+mkdir -p "${STAGING}/.background"
+
+cp -R "${APP_BUNDLE}" "${STAGING}/Lunar.app"
+ln -s /Applications "${STAGING}/Applications"
+if [[ -f "${BG_PNG}" ]]; then
+    cp "${BG_PNG}" "${STAGING}/.background/dmg-background.png"
+fi
+
+# Create read-write DMG sized comfortably above app contents
+hdiutil create -volname "${VOL_NAME}" -srcfolder "${STAGING}" -ov -format UDRW -size 60m "${RW_DMG}"
+
+MOUNT_DIR="/Volumes/${VOL_NAME}"
+if [[ -d "${MOUNT_DIR}" ]]; then
+    hdiutil detach "${MOUNT_DIR}" -quiet || true
+fi
+
+hdiutil attach "${RW_DMG}" -mountpoint "${MOUNT_DIR}" -readwrite -noverify -noautoopen >/dev/null
+
+# Style Finder window with constellation background and drag-to-Applications layout
+osascript <<EOF || echo "Note: Finder layout step skipped (run interactively if needed)."
+tell application "Finder"
+    tell disk "${VOL_NAME}"
+        open
+        set current view of container window to icon view
+        set toolbar visible of container window to false
+        set statusbar visible of container window to false
+        set the bounds of container window to {240, 180, 840, 560}
+        set viewOptions to the icon view options of container window
+        set arrangement of viewOptions to not arranged
+        set icon size of viewOptions to 96
+        set text size of viewOptions to 13
+        set background picture of viewOptions to file ".background:dmg-background.png"
+        set position of item "Lunar.app" of container window to {165, 190}
+        set position of item "Applications" of container window to {435, 190}
+        close
+        open
+        update without registering applications
+        delay 1
+    end tell
+end tell
+EOF
+
+sync
+hdiutil detach "${MOUNT_DIR}" -quiet
+hdiutil convert "${RW_DMG}" -format UDZO -imagekey zlib-level=9 -o "${DMG_OUT}"
+rm -rf "${STAGING}" "${RW_DMG}"
+ls -lh "${DMG_OUT}"
+echo "==> Created ${DMG_OUT}"

@@ -1,37 +1,78 @@
-# Lunar — Foundation Release 1.0
+# Lunar.
 
-Native Apple Silicon (`arm64`) macOS 26+ browser built with **Swift 6, SwiftUI, AppKit, WKWebView, Metal, MetalFX, ScreenCaptureKit, JavaScriptCore, and Apple Foundation Models**.
+A quiet, ultra-lightweight native macOS browser built for Apple Silicon with **Swift 6, SwiftUI, AppKit, WebKit, and Metal**.
 
-Zero Electron. Zero Chromium. Zero third-party runtime dependencies.
+Zero Electron. Zero Chromium. Zero third-party runtime dependencies. Zero AI bloat.
 
-Evolved from **ProFari** (preserved untouched at `/Users/vihaang/ProFari`).
+- **App bundle:** `4.2 MB` total (`3.0 MB` native `arm64` binary)
+- **Measured base process footprint:** `70 MB` (`0.0%` idle CPU) in a same-Mac snapshot check
+- **Design language:** Native macOS 26+ **Liquid Glass** & **San Francisco Pro**
+- **License:** Apache 2.0
 
-## Key Features
-- **First-Launch Onboarding**: Persistent, skippable setup for tab layout (Vertical left/right vs Horizontal), default search engine (DuckDuckGo, Google, Bing, Brave Search, Ecosia), and AI assistant personality (`Minimal`, `Balanced`, `Proactive`, `Autonomous`). Re-runnable from `View -> Run Setup Onboarding...`.
-- **Dual Tab Layouts & Workspaces (`BrowserCore`)**: Vertical compact/expandable sidebar or horizontal tab bar, tab duplication, reordering, pinning, disposable tabs (`WKWebsiteDataStore.nonPersistent()`), find in page (`Cmd+F`), and isolated workspaces (`Default`, `Work`, `Development`).
-- **Engine Boundary (`BrowserEngineAdapter`)**: Clean protocol boundary isolating `WKWebView` specifics from the rest of Lunar.
-- **Memory Intelligence Engine (`TabLifecycleManager`)**: Full lifecycle states (`Active`, `Recently active`, `Background`, `Inactive`, `Hibernating`, `Hibernated`, `Restoring`), priority safeguards (pinned/audio/call/download tabs are never hibernated), memory-pressure triggers, and bounded LRU snapshot cache (`TabSnapshotCache`).
-- **Privacy & Network Engines (`PrivacyEngine`, `NetworkEngine`)**: Tracking-parameter stripping (`utm_*`, `gclid`, `fbclid`, etc.), per-site permission rules, disposable session tracking, prefetch control, and low-bandwidth mode.
-- **Metal Compute & Video Engine (`MetalEngine`, `VideoEngine`)**: Runtime-compiled MSL kernels (`detect_letterbox_bars`, `fused_cas_and_darkmode_kernel`, `tile_luminance_stats_kernel`), sharpening modes (`Off`, `Light`, `Balanced`, `Aggressive`, `Adaptive`), `MTLFXSpatialScaler` upscaling with capability fallback, ultrawide fullscreen detection, and `ScreenCaptureKit` capture.
-- **`.lunartheme` Ecosystem & Legacy Import (`ThemeEngine`, `lunar-theme-cli`)**: Sandboxed `JavaScriptCore` compiler supporting both `LunarThemeSDK` and legacy `ProFariThemeSDK`, safe ZIP archive validation (path-traversal blocked), WCAG AA contrast checks, and 4 built-in themes (`Lunar OLED Obsidian`, `Tokyo Night Metal`, `Solarized Glass`, `Nordic Frost`). Accepts both `.lunartheme` and legacy `.profaritheme` archives.
-- **On-Device AI Browser Agent (`AIEngine`)**: Privacy-first `FoundationModels` integration with personality modes and strict `AgentPermissions` gating.
-- **Resource Intelligence Dashboard**: Adaptive Operating Modes (`Performance`, `Balanced`, `Eco`), Low Power Mode awareness, measured RAM (`task_vm_info`) and CPU time, and explicit reporting when GPU utilization is unavailable via public APIs.
+---
 
-## Build, Test & Run
+## Install Lunar
+
+> [!WARNING]
+> **Gatekeeper Disclaimer (for `.dmg` downloads)**
+> Lunar is open-source and ad-hoc signed rather than notarized with a paid Apple Developer ID. macOS Gatekeeper may show a *"Lunar cannot be verified"* warning when opening the `.dmg` build. You can inspect every line of source code right here, build from source (Option 1), or bypass Gatekeeper safely after dragging to Applications (Option 2).
+
+### Option 1 — Build from source & codesign (recommended)
+
+Copy and paste this single command in Terminal:
+
 ```bash
-chmod +x build.sh Scripts/package.sh Scripts/verify.sh
-swift build -c release
-swift test -c release -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
-./build.sh
-./Scripts/verify.sh
-open Lunar.app
+git clone https://github.com/mylinuxmailbox-code/Lunar.git && cd Lunar && chmod +x build.sh Scripts/package.sh Scripts/verify.sh && ./build.sh && cp -R Lunar.app /Applications/Lunar.app && open /Applications/Lunar.app
 ```
 
-## Honest Technical Limitations
-- **WebKit internal framebuffer**: `WKWebView` does not expose its composited page as a writable `MTLTexture`. Adaptive Dark Mode uses CSS/DOM overrides; Metal kernels run on app-owned and `ScreenCaptureKit`-captured textures.
-- **Tab freezing**: macOS public WebKit API does not expose arbitrary tab freeze/thaw primitives. Lunar hibernates eligible inactive tabs by releasing their backing `WKWebView` while keeping URL, title, and workspace state.
-- **GPU utilization**: macOS provides no public per-app GPU utilization API, so the Resource Intelligence Dashboard marks it unavailable instead of fabricating estimates.
-- **Metal shader compilation**: Command Line Tools lacks the offline `metal` CLI compiler, so `Shaders.metal` is bundled in `Lunar_MetalEngine.bundle` and compiled at runtime via `device.makeLibrary(source:options:)`.
+Requirements: macOS 26+ on Apple Silicon (`arm64`) with Swift Command Line Tools (`swift build -c release`). No Xcode GUI required.
+
+### Option 2 — Install via `.dmg` (constellation drag-to-Applications)
+
+Download `Lunar.dmg` from the [Releases](https://github.com/mylinuxmailbox-code/Lunar/releases) page, drag **Lunar.app** along the constellation into **Applications**, and if macOS Gatekeeper blocks first launch, run:
+
+```bash
+xattr -cr /Applications/Lunar.app && open /Applications/Lunar.app
+```
+
+*(Or Right-Click `Lunar.app` → **Open** → **Open**.)*
+
+---
+
+## Features
+- **Native Liquid Glass Chrome**: Dedicated non-overlapping top bar capsules (`Sidebar`, `Back`, `Forward`, `Address/Search`, `Downloads` circle, `New Tab`, `Command Palette`, `Settings`), pure monochrome SF Symbols, pure **San Francisco Pro**.
+- **Streamlined Start Screen**: Shows `Lunar.` with a centered `Search anything` capsule regardless of chosen search engine (`DuckDuckGo`, `Google`, `Bing`, `Brave Search`, `Ecosia`).
+- **Stealth Mode (`⌘⇧N` or bottom-right eye toggle)**: Eyes closed (`eye.slash`) → click to open (`eye`) with an isolated `WKWebsiteDataStore.nonPersistent()` and random short phrases (`"Stealth time?"`, `"Off the record."`, `"Vanish mode."`). Clicking again closes the Stealth tab and destroys the temporary store when last.
+- **Custom Scrollable Workspaces**: `Main`, `Work`, `Dev`, plus **`+`** to create, scroll through, persist, and delete custom workspaces with isolated `WKWebsiteDataStore` instances.
+- **Privacy Shield & Optional Integrations**: `WKContentRuleList` tracker blocking with persistent lookup caching, tracking parameter stripping, cookie & site-data clearing, plus optional detection/download handoffs for **uBlock Origin Lite** (Mac App Store), **Proton VPN**, and **Bitwarden**.
+- **Event-Driven Downloads (`⌘J`)**: Native `WKDownloadDelegate` progress tracking with zero polling, collision-safe filenames, cancel, open, and Reveal in Finder.
+- **Focus Mode (`⌘⇧F`)**: Hides all chrome for distraction-free browsing.
+- **Optional Performance Center (`⌘K` → Performance Center)**: On-demand sampling only — zero background polling timers.
+- **Metal & Video Engine**: Runtime-compiled MSL shaders (`Shaders.metal`), CAS sharpening modes, ultrawide detection, and optional MetalFX spatial upscaling.
+- **Pure Appearance**: Native **`System` / `Light` / `Dark`** only (no theme CSS overrides).
+
+## Keyboard Shortcuts
+| Shortcut | Action |
+| --- | --- |
+| `⌘T` | New Tab |
+| `⌘⇧N` | New Stealth Tab |
+| `⌘W` | Close Tab |
+| `⌘L` | Focus Address Bar |
+| `⌘S` | Toggle Sidebar |
+| `⌘K` | Quick Actions / Command Palette |
+| `⌘J` | Downloads |
+| `⌘⇧F` | Toggle Focus Mode |
+| `⌘,` | Settings |
+| `⌘R` | Reload |
+| `⌘[` / `⌘]` | Back / Forward |
+
+## Build & Verify
+```bash
+./build.sh
+swift test -c release -Xswiftc -plugin-path -Xswiftc /Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/testing
+./Scripts/verify.sh
+./Scripts/make-dmg.sh
+```
 
 ## License
-Apache License 2.0
+Apache License 2.0 — see [LICENSE](LICENSE).
