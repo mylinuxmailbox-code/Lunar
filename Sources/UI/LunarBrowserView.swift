@@ -43,6 +43,7 @@ public struct LunarBrowserView: View {
                 isAddressFocused: $isAddressFocused,
                 namespace: glassNamespace
             )
+            .ignoresSafeArea(edges: .top)
 
             // Floating 230pt Liquid Glass sidebar when toggled
             if uiState.showSidebar {
@@ -53,17 +54,25 @@ public struct LunarBrowserView: View {
                         namespace: glassNamespace
                     )
                     .padding(.leading, 12)
-                    .padding(.top, 56)
+                    .padding(.top, 54)
                     .padding(.bottom, 12)
                     Spacer()
                 }
+                .ignoresSafeArea()
                 .transition(.move(edge: .leading).combined(with: .opacity))
             }
 
             // Minimal Command Palette / Tab Overview when toggled
             if uiState.showCommandPalette {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        uiState.showCommandPalette = false
+                    }
                 commandPalette
-                    .padding(.top, 58)
+                    .padding(.top, 54)
+                    .ignoresSafeArea(edges: .top)
                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
             }
         }

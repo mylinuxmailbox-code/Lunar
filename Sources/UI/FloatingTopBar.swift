@@ -85,66 +85,67 @@ public struct FloatingTopBar: View {
 
                 Spacer(minLength: 8)
 
-                // Center Capsule: Address & Search bar + hairline loading indicator underneath
-                VStack(spacing: 2) {
-                    HStack(spacing: 8) {
-                        Image(systemName: isSecure ? "lock.fill" : "globe")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(Color.primary.opacity(0.62))
+                // Center Capsule: Address & Search bar + hairline loading indicator overlaid below
+                HStack(spacing: 8) {
+                    Image(systemName: isSecure ? "lock.fill" : "globe")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .symbolRenderingMode(.hierarchical)
+                        .foregroundStyle(Color.primary.opacity(0.62))
 
-                        ZStack(alignment: .center) {
-                            if isAddressFocused {
-                                TextField("Search or enter website", text: $browserController.omniboxText)
-                                    .textFieldStyle(.plain)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(Color.primary)
-                                    .focused($isAddressFocused)
-                                    .onSubmit {
-                                        let target = browserController.omniboxText
-                                        isAddressFocused = false
-                                        browserController.navigate(to: target)
-                                    }
-                            } else {
-                                Text(displayDomain)
-                                    .font(.system(size: 13))
-                                    .foregroundStyle(
-                                        browserController.omniboxText.isEmpty
-                                            ? Color.primary.opacity(0.45)
-                                            : Color.primary.opacity(0.92)
-                                    )
-                                    .lineLimit(1)
-                                    .frame(maxWidth: .infinity, alignment: .center)
-                                    .contentShape(Rectangle())
-                                    .onTapGesture {
-                                        isAddressFocused = true
-                                    }
-                            }
-                        }
-
-                        ChromeIconButton(
-                            systemName: isLoading ? "xmark" : "arrow.clockwise",
-                            helpText: isLoading ? "Stop Loading" : "Reload (⌘R)"
-                        ) {
-                            if isLoading {
-                                browserController.stopLoading()
-                            } else {
-                                browserController.reload()
-                            }
+                    ZStack(alignment: .center) {
+                        if isAddressFocused {
+                            TextField("Search or enter website", text: $browserController.omniboxText)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 13))
+                                .foregroundStyle(Color.primary)
+                                .multilineTextAlignment(.leading)
+                                .focused($isAddressFocused)
+                                .onSubmit {
+                                    let target = browserController.omniboxText
+                                    isAddressFocused = false
+                                    browserController.navigate(to: target)
+                                }
+                        } else {
+                            Text(displayDomain)
+                                .font(.system(size: 13))
+                                .foregroundStyle(
+                                    browserController.omniboxText.isEmpty
+                                        ? Color.primary.opacity(0.45)
+                                        : Color.primary.opacity(0.92)
+                                )
+                                .lineLimit(1)
+                                .frame(maxWidth: .infinity, alignment: .center)
+                                .contentShape(Rectangle())
+                                .onTapGesture {
+                                    isAddressFocused = true
+                                }
                         }
                     }
-                    .padding(.leading, 12)
-                    .padding(.trailing, 4)
-                    .frame(maxWidth: 520)
-                    .frame(height: 36)
-                    .glassEffect(.regular.interactive(), in: .capsule)
-                    .glassEffectID("lunar-capsule-omnibox", in: namespace)
 
+                    ChromeIconButton(
+                        systemName: isLoading ? "xmark" : "arrow.clockwise",
+                        helpText: isLoading ? "Stop Loading" : "Reload (⌘R)"
+                    ) {
+                        if isLoading {
+                            browserController.stopLoading()
+                        } else {
+                            browserController.reload()
+                        }
+                    }
+                }
+                .padding(.leading, 12)
+                .padding(.trailing, 4)
+                .frame(minWidth: 260, idealWidth: 460, maxWidth: 520)
+                .frame(height: 36)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .glassEffectID("lunar-capsule-omnibox", in: namespace)
+                .overlay(alignment: .bottom) {
                     if isLoading {
                         ProgressView()
                             .progressViewStyle(.linear)
                             .scaleEffect(x: 1.0, y: 0.45, anchor: .center)
-                            .frame(maxWidth: 460, maxHeight: 2)
+                            .frame(maxWidth: 440, maxHeight: 2)
+                            .offset(y: 4)
                             .transition(.opacity)
                     }
                 }
@@ -176,9 +177,9 @@ public struct FloatingTopBar: View {
                 .glassEffect(.regular.interactive(), in: .capsule)
                 .glassEffectID("lunar-capsule-actions", in: namespace)
             }
-            .padding(.leading, 78) // Clearance for native macOS traffic lights
+            .padding(.leading, 80) // Clearance for native macOS traffic lights
             .padding(.trailing, 12)
-            .padding(.top, 10)
+            .padding(.top, 8)
         }
     }
 }
