@@ -206,6 +206,7 @@ public final class BrowserController: NSObject, ObservableObject {
         navigationRequestCount += 1
         networkEngine.recordNavigation(to: url)
         timingRecorder.markNavigationStart(tabID: tabID, urlString: url.absoluteString)
+        adapter.webView.layoutSubtreeIfNeeded()
         adapter.load(url)
     }
 
@@ -456,6 +457,7 @@ extension BrowserController: WKNavigationDelegate {
     }
 
     public func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        webView.needsDisplay = true
         if let id = tabID(for: webView) {
             tabManager.updateTab(id: id, title: webView.title, urlString: webView.url?.absoluteString, isLoading: false)
             // Read-only W3C Navigation Timing query (DOMContentLoaded is NOT visual readiness).
