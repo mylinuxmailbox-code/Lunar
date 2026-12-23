@@ -101,7 +101,12 @@ public struct LunarBrowserView: View {
                         .transition(.move(edge: .leading).combined(with: .opacity))
                     }
 
-                    Group {
+                    ZStack {
+                        // Keep WebKitCanvas permanently mounted so its compositor surface is always live & sized.
+                        WebKitCanvas(webView: browserController.activeWebView)
+                            .opacity(isStartPage || browserController.lastNavigationError != nil ? 0 : 1)
+                            .allowsHitTesting(!isStartPage && browserController.lastNavigationError == nil)
+
                         if isStartPage {
                             startScreen
                         } else if let errorMsg = browserController.lastNavigationError {
@@ -127,8 +132,7 @@ public struct LunarBrowserView: View {
                                 .background(Capsule().fill(Color.primary.opacity(0.10)))
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        } else {
-                            WebKitCanvas(webView: browserController.activeWebView)
+                            .background(Color(nsColor: .windowBackgroundColor))
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -287,14 +291,16 @@ public struct LunarBrowserView: View {
                         .font(.system(size: 14))
                         .foregroundStyle(Color.primary)
                         .focused($isStartSearchFocused)
-                        .onSubmit {
-                            let query = uiState.startSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !query.isEmpty else { return }
-                            uiState.startSearchQuery = ""
-                            browserController.navigate(to: query)
+                        .onSubmit { submitStartSearch() }
+
+                    if !uiState.startSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        ChromeIconButton(systemName: "arrow.right", helpText: "Search") {
+                            submitStartSearch()
                         }
+                    }
                 }
-                .padding(.horizontal, 16)
+                .padding(.leading, 16)
+                .padding(.trailing, 8)
                 .frame(maxWidth: 500)
                 .frame(height: 44)
                 .glassEffect(.regular.interactive(), in: .capsule)
@@ -336,6 +342,14 @@ public struct LunarBrowserView: View {
             }
             isStartSearchFocused = true
         }
+    }
+
+    private func submitStartSearch() {
+        let query = uiState.startSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return }
+        uiState.startSearchQuery = ""
+        isStartSearchFocused = false
+        browserController.navigate(to: query)
     }
 
     // MARK: - Quick Actions Command Palette (⌘K)
