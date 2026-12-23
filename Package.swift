@@ -18,7 +18,8 @@ let package = Package(
         .library(name: "VideoEngine", targets: ["VideoEngine"]),
         .library(name: "ThemeEngine", targets: ["ThemeEngine"]),
         .library(name: "AIEngine", targets: ["AIEngine"]),
-        .library(name: "BrowserUI", targets: ["BrowserUI"])
+        .library(name: "BrowserUI", targets: ["BrowserUI"]),
+        .library(name: "UI", targets: ["UI"])
     ],
     targets: [
         .target(
@@ -107,9 +108,19 @@ let package = Package(
                 .linkedFramework("UniformTypeIdentifiers")
             ]
         ),
+        .target(
+            name: "UI",
+            dependencies: ["Shared", "BrowserCore"],
+            path: "Sources/UI",
+            linkerSettings: [
+                .linkedFramework("AppKit"),
+                .linkedFramework("SwiftUI"),
+                .linkedFramework("WebKit")
+            ]
+        ),
         .executableTarget(
             name: "LunarApp",
-            dependencies: ["Shared", "BrowserCore", "BrowserUI", "MetalEngine", "VideoEngine", "ThemeEngine", "AIEngine", "PrivacyEngine", "NetworkEngine"],
+            dependencies: ["Shared", "BrowserCore", "UI", "BrowserUI", "MetalEngine", "VideoEngine", "ThemeEngine", "AIEngine", "PrivacyEngine", "NetworkEngine"],
             path: "Sources/LunarApp",
             linkerSettings: [
                 .linkedFramework("AppKit"),

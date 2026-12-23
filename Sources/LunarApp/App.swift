@@ -1,95 +1,73 @@
 import BrowserCore
-import BrowserUI
-import Shared
 import SwiftUI
+import UI
 
 @main
 struct LunarApp: App {
     @NSApplicationDelegateAdaptor(LunarAppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        Settings {
-            EmptyView()
+        WindowGroup("Lunar") {
+            LunarBrowserView(
+                browserController: appDelegate.browserController,
+                uiState: appDelegate.uiState
+            )
+            .frame(minWidth: 920, minHeight: 620)
         }
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 1320, height: 840)
         .commands {
             CommandGroup(after: .newItem) {
                 Button("New Tab") {
-                    guard appDelegate.browserController.settings.hasCompletedOnboarding else { return }
                     _ = appDelegate.browserController.openNewTab()
+                    appDelegate.uiState.requestAddressFocus()
                 }
                 .keyboardShortcut("t", modifiers: [.command])
 
-                Button("New Disposable Tab") {
-                    guard appDelegate.browserController.settings.hasCompletedOnboarding else { return }
-                    _ = appDelegate.browserController.openNewTab(isDisposable: true)
-                }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
-
-                Button("Duplicate Active Tab") {
-                    guard appDelegate.browserController.settings.hasCompletedOnboarding,
-                          let id = appDelegate.browserController.tabManager.activeTabID else { return }
-                    _ = appDelegate.browserController.duplicateTab(id: id)
-                }
-                .keyboardShortcut("d", modifiers: [.command, .shift])
-
                 Button("Close Tab") {
-                    guard appDelegate.browserController.settings.hasCompletedOnboarding,
-                          let id = appDelegate.browserController.tabManager.activeTabID else { return }
-                    appDelegate.browserController.closeTab(id: id)
+                    if let id = appDelegate.browserController.tabManager.activeTabID {
+                        appDelegate.browserController.closeTab(id: id)
+                    }
                 }
                 .keyboardShortcut("w", modifiers: [.command])
             }
 
             CommandMenu("Navigation") {
-                Button("Reload Page") { appDelegate.browserController.reload() }
-                    .keyboardShortcut("r", modifiers: [.command])
-                Button("Back") { appDelegate.browserController.goBack() }
-                    .keyboardShortcut("[", modifiers: [.command])
-                Button("Forward") { appDelegate.browserController.goForward() }
-                    .keyboardShortcut("]", modifiers: [.command])
-                Divider()
-                Button("Find in Page...") {
-                    appDelegate.windowState.showFindBar = true
+                Button("Open Location…") {
+                    appDelegate.uiState.requestAddressFocus()
                 }
-                .keyboardShortcut("f", modifiers: [.command])
+                .keyboardShortcut("l", modifiers: [.command])
+
+                Button("Reload Page") {
+                    appDelegate.browserController.reload()
+                }
+                .keyboardShortcut("r", modifiers: [.command])
+
+                Button("Back") {
+                    appDelegate.browserController.goBack()
+                }
+                .keyboardShortcut("[", modifiers: [.command])
+
+                Button("Forward") {
+                    appDelegate.browserController.goForward()
+                }
+                .keyboardShortcut("]", modifiers: [.command])
             }
 
             CommandMenu("View") {
-                Button("Toggle Vertical / Horizontal Tabs") {
-                    let current = appDelegate.browserController.settings.tabLayout
-                    appDelegate.browserController.settings.tabLayout = (current == .vertical) ? .horizontal : .vertical
-                }
-                .keyboardShortcut("l", modifiers: [.command, .shift])
-
-                Button("Resource Intelligence Dashboard") {
-                    appDelegate.windowState.showPerformanceHUD.toggle()
-                    if appDelegate.windowState.showPerformanceHUD {
-                        appDelegate.windowState.showThemeSwitcher = false
+                Button("Toggle Sidebar") {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                        appDelegate.uiState.showSidebar.toggle()
                     }
                 }
-                .keyboardShortcut("p", modifiers: [.command, .shift])
+                .keyboardShortcut("s", modifiers: [.command])
 
-                Button("Themes & Appearance") {
-                    appDelegate.windowState.showThemeSwitcher.toggle()
-                    if appDelegate.windowState.showThemeSwitcher {
-                        appDelegate.windowState.showPerformanceHUD = false
+                Button("Command Palette") {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                        appDelegate.uiState.showCommandPalette.toggle()
                     }
                 }
-
-                Button("AI Assistant Sidebar") {
-                    appDelegate.windowState.showAgentSidebar.toggle()
-                }
-                .keyboardShortcut("a", modifiers: [.command, .shift])
-
-                Button("Settings…") {
-                    appDelegate.windowState.showSettings.toggle()
-                }
-                .keyboardShortcut(",", modifiers: [.command])
-
-                Divider()
-                Button("Run Setup Onboarding...") {
-                    appDelegate.showOnboarding()
-                }
+                .keyboardShortcut("k", modifiers: [.command])
             }
         }
     }
