@@ -20,7 +20,11 @@ public enum WebViewFactory {
     ) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = dataStore
-        // Use WebKit's native default User-Agent rather than spoofing a stale Safari version.
+        // Match the host Mac's actual installed Safari version so sites don't treat WKWebView
+        // as an unsupported legacy browser (never spoofs an artificial version).
+        if let safariToken = Self.hostSafariUserAgentToken() {
+            config.applicationNameForUserAgent = safariToken
+        }
         config.preferences.isElementFullscreenEnabled = true
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         config.mediaTypesRequiringUserActionForPlayback = []
@@ -57,6 +61,22 @@ public enum WebViewFactory {
         webView.allowsBackForwardNavigationGestures = true
         webView.allowsMagnification = true
         return webView
+    }
+
+    /// Reads the host Mac's real Safari version (e.g. `Version/27.3 Safari/605.1.15`).
+    public static func hostSafariUserAgentToken() -> String? {
+        let paths = [
+            "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/Info.plist",
+            "/Applications/Safari.app/Contents/Info.plist"
+        ]
+        for path in paths {
+            if let dict = NSDictionary(contentsOfFile: path),
+               let version = dict["CFBundleShortVersionString"] as? String,
+               !version.isEmpty {
+                return "Version/\(version) Safari/605.1.15"
+            }
+        }
+        return nil
     }
 
     public static func jsonEncode(_ string: String) -> String {

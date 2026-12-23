@@ -404,32 +404,41 @@ public final class BrowserController: NSObject, ObservableObject {
         let backObs = webView.observe(\.canGoBack, options: [.new]) { [weak self, weak webView] _, _ in
             Task { @MainActor [weak self, weak webView] in
                 guard let self, let webView, webView === self.activeWebView else { return }
-                self.canGoBack = webView.canGoBack
+                let value = webView.canGoBack
+                if self.canGoBack != value { self.canGoBack = value }
             }
         }
         let fwdObs = webView.observe(\.canGoForward, options: [.new]) { [weak self, weak webView] _, _ in
             Task { @MainActor [weak self, weak webView] in
                 guard let self, let webView, webView === self.activeWebView else { return }
-                self.canGoForward = webView.canGoForward
+                let value = webView.canGoForward
+                if self.canGoForward != value { self.canGoForward = value }
             }
         }
         let loadingObs = webView.observe(\.isLoading, options: [.new]) { [weak self, weak webView] _, _ in
             Task { @MainActor [weak self, weak webView] in
                 guard let self, let webView else { return }
-                self.tabManager.updateTab(id: tabID, isLoading: webView.isLoading)
+                let value = webView.isLoading
+                if self.tabManager.tabs.first(where: { $0.id == tabID })?.isLoading != value {
+                    self.tabManager.updateTab(id: tabID, isLoading: value)
+                }
             }
         }
         let titleObs = webView.observe(\.title, options: [.new]) { [weak self, weak webView] _, _ in
             Task { @MainActor [weak self, weak webView] in
                 guard let self, let webView, let t = webView.title, !t.isEmpty else { return }
-                self.tabManager.updateTab(id: tabID, title: t)
+                if self.tabManager.tabs.first(where: { $0.id == tabID })?.title != t {
+                    self.tabManager.updateTab(id: tabID, title: t)
+                }
             }
         }
         let urlObs = webView.observe(\.url, options: [.new]) { [weak self, weak webView] _, _ in
             Task { @MainActor [weak self, weak webView] in
                 guard let self, let webView, let urlStr = webView.url?.absoluteString, !urlStr.isEmpty else { return }
-                self.tabManager.updateTab(id: tabID, urlString: urlStr)
-                if webView === self.activeWebView {
+                if self.tabManager.tabs.first(where: { $0.id == tabID })?.urlString != urlStr {
+                    self.tabManager.updateTab(id: tabID, urlString: urlStr)
+                }
+                if webView === self.activeWebView, self.omniboxText != urlStr {
                     self.omniboxText = urlStr
                 }
             }
