@@ -15,7 +15,6 @@ let package = Package(
         .library(name: "NetworkEngine", targets: ["NetworkEngine"]),
         .library(name: "MetalEngine", targets: ["MetalEngine"]),
         .library(name: "VideoEngine", targets: ["VideoEngine"]),
-        .library(name: "AIEngine", targets: ["AIEngine"]),
         .library(name: "UI", targets: ["UI"])
     ],
     targets: [
@@ -81,11 +80,6 @@ let package = Package(
             ]
         ),
         .target(
-            name: "AIEngine",
-            dependencies: ["Shared", "BrowserCore"],
-            path: "Sources/AIEngine"
-        ),
-        .target(
             name: "UI",
             dependencies: ["Shared", "BrowserCore"],
             path: "Sources/UI",
@@ -113,11 +107,6 @@ let package = Package(
             name: "MetalEngineTests",
             dependencies: ["MetalEngine", "Shared"],
             path: "Tests/MetalEngineTests"
-        ),
-        .testTarget(
-            name: "AIEngineTests",
-            dependencies: ["AIEngine", "BrowserCore", "Shared"],
-            path: "Tests/AIEngineTests"
         )
     ]
 )
