@@ -11,6 +11,7 @@ public final class LunarUIState: ObservableObject {
     @Published public var showSettings: Bool = false
     @Published public var showDownloads: Bool = false
     @Published public var showPerformanceCenter: Bool = false
+    @Published public var showOnboarding: Bool = false
     @Published public var isFocusMode: Bool = false
     @Published public var settingsTab: LunarSettingsTab = .general
 
@@ -23,6 +24,7 @@ public final class LunarUIState: ObservableObject {
     @Published public var latestMemoryMB: Double?
     @Published public var latestCPUSeconds: Double?
     public let sidebarWorkspaceState = SidebarWorkspaceUIState()
+    public let onboardingState = LunarOnboardingState()
 
     public init() {}
 
@@ -102,6 +104,29 @@ public struct LunarBrowserView: View {
                     Group {
                         if isStartPage {
                             startScreen
+                        } else if let errorMsg = browserController.lastNavigationError {
+                            VStack(spacing: 12) {
+                                Image(systemName: "wifi.exclamationmark")
+                                    .font(.system(size: 28, weight: .medium))
+                                    .symbolRenderingMode(.hierarchical)
+                                    .foregroundStyle(Color.primary.opacity(0.60))
+                                Text("Could not load page")
+                                    .font(.system(size: 16, weight: .semibold))
+                                Text(errorMsg)
+                                    .font(.system(size: 12.5))
+                                    .foregroundStyle(Color.primary.opacity(0.55))
+                                    .multilineTextAlignment(.center)
+                                    .frame(maxWidth: 420)
+                                Button("Retry") {
+                                    browserController.reload()
+                                }
+                                .buttonStyle(.plain)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 6)
+                                .background(Capsule().fill(Color.primary.opacity(0.10)))
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                         } else {
                             WebKitCanvas(webView: browserController.activeWebView)
                         }
@@ -187,8 +212,19 @@ public struct LunarBrowserView: View {
                 }
                 .zIndex(15)
             }
+            if uiState.showOnboarding {
+                LunarOnboardingView(browserController: browserController, state: uiState.onboardingState) {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                        uiState.showOnboarding = false
+                    }
+                }
+                .ignoresSafeArea()
+                .transition(.opacity)
+                .zIndex(50)
+            }
         }
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showSidebar)
+        .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showOnboarding)
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showCommandPalette)
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showSettings)
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showDownloads)

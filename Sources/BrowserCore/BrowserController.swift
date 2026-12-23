@@ -14,6 +14,7 @@ public final class BrowserController: NSObject, ObservableObject {
     @Published public var omniboxText: String = ""
     @Published public var canGoBack: Bool = false
     @Published public var canGoForward: Bool = false
+    @Published public var lastNavigationError: String?
     @Published public var settings: AppSettings {
         didSet {
             SettingsStore.save(settings)
@@ -222,6 +223,7 @@ public final class BrowserController: NSObject, ObservableObject {
     }
 
     private func dispatchLoad(_ url: URL, on adapter: WebKitEngineAdapter, tabID: UUID) {
+        lastNavigationError = nil
         navigationRequestCount += 1
         networkEngine.recordNavigation(to: url)
         timingRecorder.markNavigationStart(tabID: tabID, urlString: url.absoluteString)
@@ -508,6 +510,29 @@ extension BrowserController: WKNavigationDelegate {
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         webView.reload()
+    }
+
+    public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        handleNavigationFailure(webView: webView, error: error)
+    }
+
+    public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        handleNavigationFailure(webView: webView, error: error)
+    }
+
+    private func handleNavigationFailure(webView: WKWebView, error: Error) {
+        let nsError = error as NSError
+        // Ignore benign cancellation when user starts a new navigation mid-load.
+        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+            return
+        }
+        if let id = tabID(for: webView) {
+            tabManager.updateTab(id: id, isLoading: false)
+        }
+        if webView === activeWebView {
+            lastNavigationError = nsError.localizedDescription
+        }
+        LunarLogger.browser.error("Navigation failed (\(nsError.code)): \(nsError.localizedDescription)")
     }
 
     public func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {

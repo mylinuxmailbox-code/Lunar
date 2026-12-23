@@ -103,6 +103,12 @@ public struct LunarSettingsView: View {
                 .font(.system(size: 12.5))
             Toggle("Low-bandwidth mode", isOn: $browserController.settings.lowBandwidthMode)
                 .font(.system(size: 12.5))
+            pillButton("Run Onboarding Again") {
+                uiState.showSettings = false
+                uiState.onboardingState.step = 0
+                uiState.showOnboarding = true
+            }
+            .padding(.top, 4)
         }
     }
 
