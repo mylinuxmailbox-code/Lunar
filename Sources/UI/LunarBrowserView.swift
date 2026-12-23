@@ -152,14 +152,28 @@ public struct LunarBrowserView: View {
                     HStack {
                         Spacer()
                         ChromeIconButton(
-                            systemName: "eye.slash",
+                            systemName: isStealthActive ? "eye" : "eye.slash",
                             isActive: isStealthActive,
-                            helpText: "New Stealth Tab (⌘⇧N)"
+                            helpText: isStealthActive ? "Exit Stealth Mode" : "Enter Stealth Mode (⌘⇧N)"
                         ) {
                             withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
-                                _ = browserController.openNewTab(isDisposable: true)
-                                uiState.stealthPhrase = browserController.randomStealthPhrase()
-                                uiState.startSearchQuery = ""
+                                if isStealthActive {
+                                    // Exit Stealth Mode: close current Stealth tab and return to a normal tab.
+                                    if let stealthID = tabManager.activeTabID {
+                                        browserController.closeTab(id: stealthID)
+                                    }
+                                    if let normalTab = tabManager.tabs.first(where: { !$0.isDisposable }) {
+                                        browserController.selectTab(id: normalTab.id)
+                                    } else {
+                                        _ = browserController.openNewTab(urlString: "about:newtab", isDisposable: false)
+                                    }
+                                    uiState.startSearchQuery = ""
+                                } else {
+                                    // Enter Stealth Mode: open isolated non-persistent tab.
+                                    _ = browserController.openNewTab(isDisposable: true)
+                                    uiState.stealthPhrase = browserController.randomStealthPhrase()
+                                    uiState.startSearchQuery = ""
+                                }
                             }
                         }
                         .frame(width: 36, height: 36)
