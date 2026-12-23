@@ -144,6 +144,33 @@ public struct LunarBrowserView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                     .zIndex(30)
             }
+
+            // Floating Stealth Mode button anchored bottom-right (hidden in Focus Mode)
+            if !uiState.isFocusMode {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        ChromeIconButton(
+                            systemName: "eye.slash",
+                            isActive: isStealthActive,
+                            helpText: "New Stealth Tab (⌘⇧N)"
+                        ) {
+                            withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                                _ = browserController.openNewTab(isDisposable: true)
+                                uiState.stealthPhrase = browserController.randomStealthPhrase()
+                                uiState.startSearchQuery = ""
+                            }
+                        }
+                        .frame(width: 36, height: 36)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .glassEffectID("lunar-circle-stealth", in: glassNamespace)
+                        .padding(.trailing, 14)
+                        .padding(.bottom, 14)
+                    }
+                }
+                .zIndex(15)
+            }
         }
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showSidebar)
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showCommandPalette)
