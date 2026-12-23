@@ -65,9 +65,18 @@ struct LunarApp: App {
                 Button("Command Palette") {
                     withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
                         appDelegate.uiState.showCommandPalette.toggle()
+                        if appDelegate.uiState.showCommandPalette { appDelegate.uiState.showSettings = false }
                     }
                 }
                 .keyboardShortcut("k", modifiers: [.command])
+
+                Button("Settings…") {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                        appDelegate.uiState.showSettings.toggle()
+                        if appDelegate.uiState.showSettings { appDelegate.uiState.showCommandPalette = false }
+                    }
+                }
+                .keyboardShortcut(",", modifiers: [.command])
             }
         }
     }

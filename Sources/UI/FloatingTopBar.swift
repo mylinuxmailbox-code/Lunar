@@ -132,7 +132,7 @@ public struct FloatingTopBar: View {
 
                 Spacer(minLength: 8)
 
-                // Right Capsule: New Tab & Command / Extra Features Palette
+                // Right Capsule: New Tab, Command Palette, Settings
                 HStack(spacing: 2) {
                     ChromeIconButton(
                         systemName: "plus",
@@ -146,10 +146,22 @@ public struct FloatingTopBar: View {
                     ChromeIconButton(
                         systemName: "command",
                         isActive: uiState.showCommandPalette,
-                        helpText: "Commands & Features (⌘K)"
+                        helpText: "Commands & Tabs (⌘K)"
                     ) {
                         withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
                             uiState.showCommandPalette.toggle()
+                            if uiState.showCommandPalette { uiState.showSettings = false }
+                        }
+                    }
+
+                    ChromeIconButton(
+                        systemName: "gearshape",
+                        isActive: uiState.showSettings,
+                        helpText: "Settings (⌘,)"
+                    ) {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                            uiState.showSettings.toggle()
+                            if uiState.showSettings { uiState.showCommandPalette = false }
                         }
                     }
                 }

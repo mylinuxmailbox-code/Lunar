@@ -8,6 +8,7 @@ import SwiftUI
 public final class LunarUIState: ObservableObject {
     @Published public var showSidebar: Bool = false
     @Published public var showCommandPalette: Bool = false
+    @Published public var showSettings: Bool = false
     @Published public var commandQuery: String = ""
     @Published public var startSearchQuery: String = ""
     @Published public var focusAddressToken: Int = 0
@@ -97,9 +98,27 @@ public struct LunarBrowserView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                     .zIndex(30)
             }
+
+            // Native Liquid Glass Settings Panel (⌘,) — zero AI features
+            if uiState.showSettings {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .ignoresSafeArea()
+                    .onTapGesture {
+                        uiState.showSettings = false
+                    }
+                    .zIndex(29)
+
+                LunarSettingsView(browserController: browserController, uiState: uiState)
+                    .padding(.top, 54)
+                    .ignoresSafeArea(edges: .top)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                    .zIndex(30)
+            }
         }
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showSidebar)
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showCommandPalette)
+        .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showSettings)
         .onChange(of: uiState.focusAddressToken) { _, _ in
             isAddressFocused = true
         }
@@ -236,6 +255,10 @@ public struct LunarBrowserView: View {
                 commandRow(icon: "moon.zzz", title: "Hibernate Inactive Tabs", shortcut: "") {
                     let count = browserController.optimizeMemoryNow()
                     uiState.lastMemoryMessage = count > 0 ? "Hibernated \(count) tab(s)" : "Memory already optimal"
+                }
+                commandRow(icon: "gearshape", title: "Settings", shortcut: "⌘,") {
+                    uiState.showCommandPalette = false
+                    uiState.showSettings = true
                 }
 
                 if !uiState.lastMemoryMessage.isEmpty {
