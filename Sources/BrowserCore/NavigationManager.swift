@@ -25,6 +25,11 @@ public enum NavigationManager {
 
     public static func isAllowedScheme(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased() else { return false }
-        return ["https", "http", "about", "blob", "data"].contains(scheme)
+        return ["https", "http", "about", "blob", "data", "javascript"].contains(scheme)
+    }
+
+    public static func isExternalAppScheme(_ url: URL) -> Bool {
+        guard let scheme = url.scheme?.lowercased() else { return false }
+        return ["mailto", "tel", "facetime", "itms-apps", "macappstore"].contains(scheme)
     }
 }

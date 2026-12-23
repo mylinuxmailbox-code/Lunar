@@ -476,6 +476,11 @@ extension BrowserController: WKNavigationDelegate {
             decisionHandler(.cancel)
             return
         }
+        if NavigationManager.isExternalAppScheme(url) {
+            NSWorkspace.shared.open(url)
+            decisionHandler(.cancel)
+            return
+        }
         decisionHandler(NavigationManager.isAllowedScheme(url) ? .allow : .cancel)
     }
 
@@ -522,8 +527,9 @@ extension BrowserController: WKNavigationDelegate {
 
     private func handleNavigationFailure(webView: WKWebView, error: Error) {
         let nsError = error as NSError
-        // Ignore benign cancellation when user starts a new navigation mid-load.
-        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+        // Ignore benign cancellation or WebKit frame-load interruption (code 102: redirects, downloads, superseded loads).
+        if (nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled)
+            || (nsError.domain == "WebKitErrorDomain" && nsError.code == 102) {
             return
         }
         if let id = tabID(for: webView) {
