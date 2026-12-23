@@ -9,21 +9,35 @@ public final class LunarUIState: ObservableObject {
     @Published public var showSidebar: Bool = false
     @Published public var showCommandPalette: Bool = false
     @Published public var showSettings: Bool = false
+    @Published public var showDownloads: Bool = false
+    @Published public var showPerformanceCenter: Bool = false
+    @Published public var isFocusMode: Bool = false
+    @Published public var settingsTab: LunarSettingsTab = .general
+
     @Published public var commandQuery: String = ""
     @Published public var startSearchQuery: String = ""
     @Published public var focusAddressToken: Int = 0
     @Published public var lastMemoryMessage: String = ""
+    @Published public var privacyStatusMessage: String = ""
+    @Published public var stealthPhrase: String = "Stealth time?"
+    @Published public var latestMemoryMB: Double?
+    @Published public var latestCPUSeconds: Double?
 
     public init() {}
 
     public func requestAddressFocus() {
         focusAddressToken += 1
     }
+
+    /// On-demand sampling only — zero background timers when Performance Center is closed.
+    public func samplePerformanceNow() {
+        latestMemoryMB = PerformanceMetricsStore.queryPhysicalFootprintMB()
+        latestCPUSeconds = PerformanceMetricsStore.queryCPUTimeSeconds()
+    }
 }
 
-/// Root macOS 26+ Liquid Glass browser view.
+/// Root macOS 26+ Liquid Glass browser view (zero AI features).
 /// Webpage renders 100% edge-to-edge behind ONE floating `GlassEffectContainer` top bar.
-/// On `about:newtab`, renders a streamlined SF Pro start screen regardless of chosen search engine.
 public struct LunarBrowserView: View {
     @ObservedObject var browserController: BrowserController
     @ObservedObject var uiState: LunarUIState
@@ -36,9 +50,17 @@ public struct LunarBrowserView: View {
         self.uiState = uiState
     }
 
+    private var activeTab: BrowserTab? {
+        browserController.tabManager.activeTab
+    }
+
     private var isStartPage: Bool {
-        guard let urlStr = browserController.tabManager.activeTab?.urlString else { return true }
+        guard let urlStr = activeTab?.urlString else { return true }
         return urlStr == "about:newtab" || urlStr == "about:blank" || urlStr.isEmpty
+    }
+
+    private var isStealthActive: Bool {
+        activeTab?.isDisposable == true
     }
 
     public var body: some View {
@@ -54,18 +76,21 @@ public struct LunarBrowserView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .ignoresSafeArea()
 
-            // Single floating Liquid Glass top bar (never nested inside another glassEffect)
-            FloatingTopBar(
-                browserController: browserController,
-                uiState: uiState,
-                isAddressFocused: $isAddressFocused,
-                namespace: glassNamespace
-            )
-            .ignoresSafeArea(edges: .top)
-            .zIndex(10)
+            // Single floating Liquid Glass top bar (hidden in Focus Mode)
+            if !uiState.isFocusMode {
+                FloatingTopBar(
+                    browserController: browserController,
+                    uiState: uiState,
+                    isAddressFocused: $isAddressFocused,
+                    namespace: glassNamespace
+                )
+                .ignoresSafeArea(edges: .top)
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(10)
+            }
 
             // Floating 230pt Liquid Glass sidebar when toggled
-            if uiState.showSidebar {
+            if uiState.showSidebar && !uiState.isFocusMode {
                 HStack {
                     FloatingTabSidebar(
                         browserController: browserController,
@@ -82,16 +107,8 @@ public struct LunarBrowserView: View {
                 .zIndex(20)
             }
 
-            // Command Palette & Extra Features Menu (⌘K)
             if uiState.showCommandPalette {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .ignoresSafeArea()
-                    .onTapGesture {
-                        uiState.showCommandPalette = false
-                    }
-                    .zIndex(29)
-
+                dismissBackdrop { uiState.showCommandPalette = false }
                 commandPalette
                     .padding(.top, 54)
                     .ignoresSafeArea(edges: .top)
@@ -99,17 +116,27 @@ public struct LunarBrowserView: View {
                     .zIndex(30)
             }
 
-            // Native Liquid Glass Settings Panel (⌘,) — zero AI features
             if uiState.showSettings {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .ignoresSafeArea()
-                    .onTapGesture {
-                        uiState.showSettings = false
-                    }
-                    .zIndex(29)
-
+                dismissBackdrop { uiState.showSettings = false }
                 LunarSettingsView(browserController: browserController, uiState: uiState)
+                    .padding(.top, 54)
+                    .ignoresSafeArea(edges: .top)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                    .zIndex(30)
+            }
+
+            if uiState.showDownloads {
+                dismissBackdrop { uiState.showDownloads = false }
+                downloadsPanel
+                    .padding(.top, 54)
+                    .ignoresSafeArea(edges: .top)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                    .zIndex(30)
+            }
+
+            if uiState.showPerformanceCenter {
+                dismissBackdrop { uiState.showPerformanceCenter = false }
+                performanceCenterPanel
                     .padding(.top, 54)
                     .ignoresSafeArea(edges: .top)
                     .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
@@ -119,20 +146,42 @@ public struct LunarBrowserView: View {
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showSidebar)
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showCommandPalette)
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showSettings)
+        .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showDownloads)
+        .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showPerformanceCenter)
+        .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.isFocusMode)
         .onChange(of: uiState.focusAddressToken) { _, _ in
             isAddressFocused = true
         }
     }
 
-    // MARK: - Streamlined SF Pro Start Screen (works identically for every search engine)
+    private func dismissBackdrop(_ action: @escaping () -> Void) -> some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .ignoresSafeArea()
+            .onTapGesture(perform: action)
+            .zIndex(29)
+    }
+
+    // MARK: - Streamlined SF Pro Start Screen ("Lunar." or random Stealth phrase)
 
     private var startScreen: some View {
         ZStack {
             Color(nsColor: .windowBackgroundColor)
                 .ignoresSafeArea()
 
-            VStack(spacing: 22) {
-                Text("Lunar.")
+            VStack(spacing: 20) {
+                if isStealthActive {
+                    HStack(spacing: 6) {
+                        Image(systemName: "eye.slash")
+                            .font(.system(size: 12, weight: .medium))
+                            .symbolRenderingMode(.hierarchical)
+                        Text("Stealth Mode")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    .foregroundStyle(Color.primary.opacity(0.55))
+                }
+
+                Text(isStealthActive ? uiState.stealthPhrase : "Lunar.")
                     .font(.system(size: 56, weight: .semibold))
                     .tracking(-1.2)
                     .foregroundStyle(Color.primary)
@@ -149,62 +198,57 @@ public struct LunarBrowserView: View {
                         .foregroundStyle(Color.primary)
                         .focused($isStartSearchFocused)
                         .onSubmit {
-                            let query = uiState.startSearchQuery
-                                .trimmingCharacters(in: .whitespacesAndNewlines)
+                            let query = uiState.startSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !query.isEmpty else { return }
                             uiState.startSearchQuery = ""
                             browserController.navigate(to: query)
                         }
-
-                    if !uiState.startSearchQuery.isEmpty {
-                        ChromeIconButton(
-                            systemName: "arrow.right",
-                            helpText: "Search"
-                        ) {
-                            let query = uiState.startSearchQuery
-                                .trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !query.isEmpty else { return }
-                            uiState.startSearchQuery = ""
-                            browserController.navigate(to: query)
-                        }
-                    }
                 }
-                .padding(.leading, 16)
-                .padding(.trailing, 8)
+                .padding(.horizontal, 16)
                 .frame(maxWidth: 500)
                 .frame(height: 44)
                 .glassEffect(.regular.interactive(), in: .capsule)
 
-                Menu {
-                    ForEach(SearchEngine.allCases, id: \.self) { engine in
-                        Button(browserController.settings.searchEngine == engine ? "✓ \(engine.rawValue)" : engine.rawValue) {
-                            var updated = browserController.settings
-                            updated.setSearchEngine(engine)
-                            browserController.settings = updated
+                if isStealthActive {
+                    Text("No persistent cookies or history. Does not make you anonymous to websites or your network.")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color.primary.opacity(0.45))
+                        .multilineTextAlignment(.center)
+                } else {
+                    Menu {
+                        ForEach(SearchEngine.allCases, id: \.self) { engine in
+                            Button(browserController.settings.searchEngine == engine ? "✓ \(engine.rawValue)" : engine.rawValue) {
+                                var updated = browserController.settings
+                                updated.setSearchEngine(engine)
+                                browserController.settings = updated
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(browserController.settings.searchEngine.rawValue)
+                                .font(.system(size: 12))
+                                .foregroundStyle(Color.primary.opacity(0.48))
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundStyle(Color.primary.opacity(0.40))
                         }
                     }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(browserController.settings.searchEngine.rawValue)
-                            .font(.system(size: 12))
-                            .foregroundStyle(Color.primary.opacity(0.48))
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(Color.primary.opacity(0.40))
-                    }
+                    .menuStyle(.borderlessButton)
+                    .fixedSize()
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
             }
             .padding(.horizontal, 24)
             .offset(y: -24)
         }
         .onAppear {
+            if isStealthActive {
+                uiState.stealthPhrase = browserController.randomStealthPhrase()
+            }
             isStartSearchFocused = true
         }
     }
 
-    // MARK: - Command Palette & Extra Features Hub
+    // MARK: - Quick Actions Command Palette (⌘K)
 
     private var commandPalette: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -213,16 +257,14 @@ public struct LunarBrowserView: View {
                     .font(.system(size: 12.5, weight: .medium))
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(Color.primary.opacity(0.60))
-                TextField("Jump to tab, search, or enter URL", text: $uiState.commandQuery)
+                TextField("Jump to tab, action, or enter URL", text: $uiState.commandQuery)
                     .textFieldStyle(.plain)
                     .font(.system(size: 13))
                     .onSubmit {
                         let q = uiState.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines)
                         uiState.commandQuery = ""
                         uiState.showCommandPalette = false
-                        if !q.isEmpty {
-                            browserController.navigate(to: q)
-                        }
+                        if !q.isEmpty { browserController.navigate(to: q) }
                     }
                 ChromeIconButton(systemName: "xmark", helpText: "Close") {
                     uiState.showCommandPalette = false
@@ -231,160 +273,190 @@ public struct LunarBrowserView: View {
             .padding(.horizontal, 12)
             .padding(.top, 10)
 
-            // Quick Actions
             VStack(alignment: .leading, spacing: 2) {
-                Text("Actions")
+                Text("Quick Actions")
                     .font(.system(size: 11, weight: .semibold))
                     .textCase(.uppercase)
                     .foregroundStyle(Color.primary.opacity(0.45))
                     .padding(.horizontal, 12)
-                    .padding(.bottom, 2)
 
-                commandRow(icon: "plus", title: "New Tab", shortcut: "⌘T") {
-                    _ = browserController.openNewTab()
-                    uiState.showCommandPalette = false
-                }
-                commandRow(icon: "eye.slash", title: "New Disposable Tab", shortcut: "⌘⇧N") {
-                    _ = browserController.openNewTab(isDisposable: true)
-                    uiState.showCommandPalette = false
-                }
-                commandRow(icon: "sidebar.left", title: uiState.showSidebar ? "Hide Sidebar" : "Show Sidebar", shortcut: "⌘S") {
-                    uiState.showSidebar.toggle()
-                    uiState.showCommandPalette = false
-                }
-                commandRow(icon: "moon.zzz", title: "Hibernate Inactive Tabs", shortcut: "") {
-                    let count = browserController.optimizeMemoryNow()
-                    uiState.lastMemoryMessage = count > 0 ? "Hibernated \(count) tab(s)" : "Memory already optimal"
-                }
-                commandRow(icon: "gearshape", title: "Settings", shortcut: "⌘,") {
-                    uiState.showCommandPalette = false
-                    uiState.showSettings = true
-                }
-
-                if !uiState.lastMemoryMessage.isEmpty {
-                    Text(uiState.lastMemoryMessage)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.primary.opacity(0.55))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 2)
-                }
-            }
-            .padding(.horizontal, 6)
-
-            // Search Engine Picker
-            HStack(spacing: 4) {
-                Text("Engine")
-                    .font(.system(size: 11, weight: .semibold))
-                    .textCase(.uppercase)
-                    .foregroundStyle(Color.primary.opacity(0.45))
-                Spacer()
-                ForEach(SearchEngine.allCases, id: \.self) { engine in
-                    let selected = browserController.settings.searchEngine == engine
+                ForEach(browserController.quickActionsStore.filtered(query: uiState.commandQuery)) { item in
                     Button {
-                        var updated = browserController.settings
-                        updated.setSearchEngine(engine)
-                        browserController.settings = updated
+                        runQuickAction(item.id)
                     } label: {
-                        Text(engine.rawValue.replacingOccurrences(of: " Search", with: ""))
-                            .font(.system(size: 11, weight: selected ? .semibold : .regular))
-                            .foregroundStyle(Color.primary.opacity(selected ? 0.92 : 0.55))
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 3)
-                            .background(
-                                Group {
-                                    if selected {
-                                        Capsule().fill(Color.primary.opacity(0.10))
-                                    }
-                                }
-                            )
+                        HStack(spacing: 8) {
+                            Image(systemName: item.iconName)
+                                .font(.system(size: 12.5, weight: .medium))
+                                .symbolRenderingMode(.hierarchical)
+                                .foregroundStyle(Color.primary.opacity(0.75))
+                                .frame(width: 18)
+                            Text(item.title)
+                                .font(.system(size: 12.5))
+                            Spacer()
+                            if !item.shortcut.isEmpty {
+                                Text(item.shortcut)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(Color.primary.opacity(0.42))
+                            }
+                        }
+                        .padding(.horizontal, 12)
+                        .frame(height: 30)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 18)
-
-            // Open Tabs
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Tabs")
-                    .font(.system(size: 11, weight: .semibold))
-                    .textCase(.uppercase)
-                    .foregroundStyle(Color.primary.opacity(0.45))
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 2)
-
-                ForEach(filteredTabs) { tab in
-                    HStack(spacing: 8) {
-                        Image(systemName: "globe")
-                            .font(.system(size: 12.5, weight: .medium))
-                            .symbolRenderingMode(.hierarchical)
-                            .foregroundStyle(Color.primary.opacity(0.60))
-                        Text(tab.title.isEmpty ? "New Tab" : tab.title)
-                            .font(.system(size: 12.5))
-                            .lineLimit(1)
-                        Spacer()
-                        Text(cleanHost(tab.urlString))
-                            .font(.system(size: 11))
-                            .foregroundStyle(Color.primary.opacity(0.45))
-                    }
-                    .padding(.horizontal, 12)
-                    .frame(height: 30)
-                    .background(
-                        Group {
-                            if tab.id == browserController.tabManager.activeTabID {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Color.primary.opacity(0.10))
-                            }
-                        }
-                    )
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        browserController.selectTab(id: tab.id)
-                        uiState.showCommandPalette = false
-                    }
-                }
-            }
             .padding(.horizontal, 6)
-            .padding(.bottom, 12)
+            .padding(.bottom, 10)
         }
-        .frame(width: 500)
+        .frame(width: 480)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private func commandRow(icon: String, title: String, shortcut: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: icon)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .symbolRenderingMode(.hierarchical)
-                    .foregroundStyle(Color.primary.opacity(0.75))
-                    .frame(width: 18)
-                Text(title)
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Color.primary.opacity(0.92))
+    private func runQuickAction(_ id: String) {
+        uiState.showCommandPalette = false
+        switch id {
+        case "new-tab":
+            _ = browserController.openNewTab()
+        case "new-stealth-tab":
+            _ = browserController.openNewTab(isDisposable: true)
+            uiState.stealthPhrase = browserController.randomStealthPhrase()
+        case "close-tab":
+            if let tabID = browserController.tabManager.activeTabID {
+                browserController.closeTab(id: tabID)
+            }
+        case "toggle-sidebar":
+            uiState.showSidebar.toggle()
+        case "toggle-focus":
+            uiState.isFocusMode.toggle()
+        case "open-downloads":
+            uiState.showDownloads = true
+        case "open-privacy":
+            uiState.settingsTab = .privacy
+            uiState.showSettings = true
+        case "open-performance":
+            uiState.samplePerformanceNow()
+            uiState.showPerformanceCenter = true
+        case "hibernate-tabs":
+            let count = browserController.optimizeMemoryNow()
+            uiState.lastMemoryMessage = count > 0 ? "Hibernated \(count) tab(s)" : "Already optimal"
+        case "open-settings":
+            uiState.showSettings = true
+        default:
+            break
+        }
+    }
+
+    // MARK: - Downloads Panel
+
+    private var downloadsPanel: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Downloads")
+                    .font(.system(size: 14, weight: .semibold))
                 Spacer()
-                if !shortcut.isEmpty {
-                    Text(shortcut)
-                        .font(.system(size: 11))
-                        .foregroundStyle(Color.primary.opacity(0.42))
+                if !browserController.downloadManager.downloads.isEmpty {
+                    Button("Clear") { browserController.downloadManager.clearCompleted() }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(Color.primary.opacity(0.55))
+                }
+                ChromeIconButton(systemName: "xmark", helpText: "Close") {
+                    uiState.showDownloads = false
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(height: 30)
-            .contentShape(Rectangle())
+            if browserController.downloadManager.downloads.isEmpty {
+                Text("No downloads yet.")
+                    .font(.system(size: 12.5))
+                    .foregroundStyle(Color.primary.opacity(0.50))
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 20)
+            } else {
+                ForEach(browserController.downloadManager.downloads) { entry in
+                    HStack(spacing: 8) {
+                        Image(systemName: entry.status == .completed ? "doc" : "arrow.down.circle")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Color.primary.opacity(0.75))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(entry.filename).font(.system(size: 12.5)).lineLimit(1)
+                            if entry.status == .downloading {
+                                ProgressView(value: entry.progress).controlSize(.small)
+                            } else {
+                                Text(entry.status.rawValue).font(.system(size: 11)).foregroundStyle(Color.primary.opacity(0.50))
+                            }
+                        }
+                        Spacer()
+                        if entry.status == .downloading {
+                            ChromeIconButton(systemName: "xmark", helpText: "Cancel") {
+                                browserController.downloadManager.cancelDownload(id: entry.id)
+                            }
+                        } else if entry.destinationURL != nil {
+                            ChromeIconButton(systemName: "folder", helpText: "Reveal in Finder") {
+                                browserController.downloadManager.revealInFinder(id: entry.id)
+                            }
+                        }
+                    }
+                }
+            }
         }
-        .buttonStyle(.plain)
+        .padding(16)
+        .frame(width: 420)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private var filteredTabs: [BrowserTab] {
-        let q = uiState.commandQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if q.isEmpty { return browserController.tabManager.tabs }
-        return browserController.tabManager.tabs.filter {
-            $0.title.lowercased().contains(q) || $0.urlString.lowercased().contains(q)
+    // MARK: - Optional Performance Center (on-demand sampling only)
+
+    private var performanceCenterPanel: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Performance Center")
+                    .font(.system(size: 14, weight: .semibold))
+                Spacer()
+                Button("Sample") { uiState.samplePerformanceNow() }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(Color.primary.opacity(0.10)))
+                ChromeIconButton(systemName: "xmark", helpText: "Close") {
+                    uiState.showPerformanceCenter = false
+                }
+            }
+            perfRow("Process Memory", uiState.latestMemoryMB.map { String(format: "%.1f MB", $0) } ?? "—")
+            perfRow("Process CPU Time", uiState.latestCPUSeconds.map { String(format: "%.2f s", $0) } ?? "—")
+            perfRow("Active / Sleeping Tabs", "\(browserController.residentWebViewCount) / \(browserController.tabManager.hibernatedCount)")
+            perfRow("Low Power Mode", ProcessInfo.processInfo.isLowPowerModeEnabled ? "On" : "Off")
+            perfRow("Per-tab GPU / CPU", "Unavailable via public API")
+            HStack {
+                Button("Hibernate Inactive") {
+                    let count = browserController.optimizeMemoryNow()
+                    uiState.lastMemoryMessage = count > 0 ? "Hibernated \(count) tab(s)" : "Already optimal"
+                    uiState.samplePerformanceNow()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color.primary.opacity(0.10)))
+                Spacer()
+                if !uiState.lastMemoryMessage.isEmpty {
+                    Text(uiState.lastMemoryMessage)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.primary.opacity(0.55))
+                }
+            }
         }
+        .padding(16)
+        .frame(width: 400)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .onAppear { uiState.samplePerformanceNow() }
     }
 
-    private func cleanHost(_ raw: String) -> String {
-        if raw == "about:newtab" || raw == "about:blank" { return "Start" }
-        return URL(string: raw)?.host ?? raw
+    private func perfRow(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label).font(.system(size: 12)).foregroundStyle(Color.primary.opacity(0.60))
+            Spacer()
+            Text(value).font(.system(size: 12, weight: .medium).monospacedDigit())
+        }
     }
 }

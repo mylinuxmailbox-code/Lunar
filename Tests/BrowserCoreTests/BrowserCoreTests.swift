@@ -285,4 +285,89 @@ struct BrowserCoreTests {
         #expect(abs((completed?.totalLoadMs ?? 0) - 1100.0) < 0.1)
         #expect(recorder.records.count == 1)
     }
+
+    @Test("Stealth Mode creates isolated store and destroys it when final private tab closes")
+    @MainActor
+    func stealthModeIsolationAndDestruction() {
+        let controller = BrowserController(settings: AppSettings(hasCompletedOnboarding: true), deferInitialTab: true)
+        #expect(controller.hasActiveStealthDataStore == false)
+
+        let normalTab = controller.openNewTab(urlString: "about:newtab")
+        #expect(controller.hasActiveStealthDataStore == false)
+
+        let stealthTab = controller.openNewTab(urlString: "about:newtab", isDisposable: true)
+        #expect(controller.hasActiveStealthDataStore == true)
+        #expect(stealthTab.isDisposable == true)
+
+        controller.closeTab(id: stealthTab.id)
+        #expect(controller.hasActiveStealthDataStore == false)
+        #expect(controller.tabManager.tabs.contains(where: { $0.id == normalTab.id }) == true)
+    }
+
+    @Test("Stealth Mode phrases are short and distinct from Lunar brand header")
+    @MainActor
+    func stealthPhrasesShortAndMemorable() {
+        #expect(BrowserController.stealthPhrases.count >= 5)
+        for phrase in BrowserController.stealthPhrases {
+            #expect(!phrase.isEmpty)
+            #expect(phrase.count <= 20)
+            #expect(phrase != "Lunar.")
+        }
+    }
+
+    @Test("DownloadManager handles duplicate filenames and clears completed items")
+    @MainActor
+    func downloadManagerCollisionAndLifecycle() throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("lunar-dl-test-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let existing = tmp.appendingPathComponent("report.pdf")
+        try Data("ok".utf8).write(to: existing)
+
+        let dm = DownloadManager(destinationDirectory: tmp)
+        let candidate = dm.uniqueDestinationURL(for: "report.pdf")
+        #expect(candidate.lastPathComponent == "report (1).pdf")
+
+        let rec = dm.recordSimulated(filename: "a.zip", sourceURL: URL(string: "https://example.com/a.zip")!, destinationURL: existing, status: .completed)
+        #expect(dm.downloads.count == 1)
+        #expect(rec.status == .completed)
+        dm.clearCompleted()
+        #expect(dm.downloads.isEmpty == true)
+    }
+
+    @Test("QuickActionsStore detects shortcut conflicts and persists defaults reset")
+    @MainActor
+    func quickActionsCustomizationAndConflictDetection() {
+        let suiteName = "com.lunar.tests.quickactions.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let store = QuickActionsStore(defaults: defaults)
+        #expect(store.actions.count >= 8)
+
+        let conflict = store.updateShortcut("⌘T", for: "close-tab")
+        #expect(conflict == "new-tab")
+
+        let noConflict = store.updateShortcut("⌘⇧X", for: "close-tab")
+        #expect(noConflict == nil)
+
+        store.setEnabled(false, for: "close-tab")
+        #expect(store.enabledActions.contains(where: { $0.id == "close-tab" }) == false)
+
+        store.resetToDefaults()
+        #expect(store.actions.first(where: { $0.id == "close-tab" })?.shortcut == "⌘W")
+        #expect(store.actions.first(where: { $0.id == "close-tab" })?.isEnabled == true)
+    }
+
+    @Test("Optional integrations report honest statuses and graceful fallback")
+    func optionalIntegrationsGracefulFallback() {
+        let proton = OptionalIntegrations.protonVPNStatus()
+        let bitwarden = OptionalIntegrations.bitwardenStatus()
+        #expect(proton.bundleIdentifier == OptionalIntegrations.protonVPNBundleID)
+        #expect(bitwarden.bundleIdentifier == OptionalIntegrations.bitwardenBundleID)
+        #expect(!proton.limitationNote.isEmpty)
+        #expect(!bitwarden.limitationNote.isEmpty)
+        #expect(OptionalIntegrations.originLiteNote().contains("GPL-3.0"))
+    }
 }

@@ -2,23 +2,25 @@ import Dispatch
 import Foundation
 
 /// Bounded LRU snapshot metadata cache for hibernated tabs.
+/// Uses a strictly monotonic access sequence instead of wall-clock `Date()` for deterministic eviction.
 public actor TabSnapshotCache {
     public struct Entry: Sendable, Equatable {
         public let tabID: UUID
         public let byteCount: Int
-        public var lastAccessed: Date
+        public var accessSequence: UInt64
         public let payload: Data
 
-        public init(tabID: UUID, payload: Data, lastAccessed: Date = Date()) {
+        public init(tabID: UUID, payload: Data, accessSequence: UInt64 = 0) {
             self.tabID = tabID
             self.byteCount = payload.count
-            self.lastAccessed = lastAccessed
+            self.accessSequence = accessSequence
             self.payload = payload
         }
     }
 
     private var entries: [UUID: Entry] = [:]
     private var maxEntries: Int
+    private var accessClock: UInt64 = 0
 
     public init(maxEntries: Int = 12) {
         self.maxEntries = max(1, maxEntries)
@@ -30,13 +32,15 @@ public actor TabSnapshotCache {
     }
 
     public func store(tabID: UUID, data: Data) {
-        entries[tabID] = Entry(tabID: tabID, payload: data, lastAccessed: Date())
+        accessClock &+= 1
+        entries[tabID] = Entry(tabID: tabID, payload: data, accessSequence: accessClock)
         evictIfNeeded()
     }
 
     public func fetch(tabID: UUID) -> Data? {
         guard var entry = entries[tabID] else { return nil }
-        entry.lastAccessed = Date()
+        accessClock &+= 1
+        entry.accessSequence = accessClock
         entries[tabID] = entry
         return entry.payload
     }
@@ -57,7 +61,7 @@ public actor TabSnapshotCache {
 
     private func evictIfNeeded() {
         guard entries.count > maxEntries else { return }
-        let sorted = entries.values.sorted { $0.lastAccessed < $1.lastAccessed }
+        let sorted = entries.values.sorted { $0.accessSequence < $1.accessSequence }
         let overflow = entries.count - maxEntries
         for item in sorted.prefix(overflow) {
             entries.removeValue(forKey: item.tabID)

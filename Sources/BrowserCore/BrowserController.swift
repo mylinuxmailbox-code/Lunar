@@ -31,12 +31,31 @@ public final class BrowserController: NSObject, ObservableObject {
     public let privacyEngine: PrivacyEngine
     public let networkEngine: NetworkEngine
     public let timingRecorder: NavigationTimingRecorder
+    public let downloadManager: DownloadManager
+    public let quickActionsStore: QuickActionsStore
+
+    /// Memorable short phrases shown on Stealth Mode start screens instead of "Lunar."
+    public static let stealthPhrases: [String] = [
+        "Stealth time?",
+        "Off the record.",
+        "Vanish mode.",
+        "Zero trace.",
+        "Quietly yours.",
+        "Gone dark.",
+        "Shadow session."
+    ]
 
     /// Counts explicit `load(_:)` calls dispatched to adapters (used for regression verification).
     public private(set) var navigationRequestCount: Int = 0
 
     private var adapters: [UUID: WebKitEngineAdapter] = [:]
     private var observations: [UUID: [NSKeyValueObservation]] = [:]
+    /// Isolated non-persistent store shared only among active Stealth tabs; cleared when last closes.
+    private var stealthDataStore: WKWebsiteDataStore?
+
+    public var hasActiveStealthDataStore: Bool {
+        stealthDataStore != nil
+    }
 
     public init(
         workspaceManager: WorkspaceManager = WorkspaceManager(),
@@ -59,6 +78,8 @@ public final class BrowserController: NSObject, ObservableObject {
             lowBandwidthMode: settings.lowBandwidthMode
         )
         self.timingRecorder = timingRecorder
+        self.downloadManager = DownloadManager()
+        self.quickActionsStore = QuickActionsStore()
         self.settings = settings
         super.init()
 
@@ -168,6 +189,10 @@ public final class BrowserController: NSObject, ObservableObject {
             adapter.tearDown()
         }
         privacyEngine.unregisterDisposableTab(id)
+        if privacyEngine.disposableTabIDs.isEmpty {
+            // Destroy temporary Stealth data store when final private session closes.
+            stealthDataStore = nil
+        }
         Task { await lifecycleManager.snapshotCache.remove(tabID: id) }
         tabManager.closeTab(id: id)
         if tabManager.tabs.isEmpty {
@@ -312,6 +337,30 @@ public final class BrowserController: NSObject, ObservableObject {
         return suspended
     }
 
+    public func clearCookiesAndSiteData(completion: (@MainActor () -> Void)? = nil) {
+        let store = workspaceManager.dataStore(for: workspaceManager.activeKind)
+        let types = WKWebsiteDataStore.allWebsiteDataTypes()
+        store.removeData(ofTypes: types, modifiedSince: .distantPast) {
+            Task { @MainActor in
+                completion?()
+            }
+        }
+    }
+
+    public func clearCookiesOnly(completion: (@MainActor () -> Void)? = nil) {
+        let store = workspaceManager.dataStore(for: workspaceManager.activeKind)
+        let cookieTypes: Set<String> = [WKWebsiteDataTypeCookies]
+        store.removeData(ofTypes: cookieTypes, modifiedSince: .distantPast) {
+            Task { @MainActor in
+                completion?()
+            }
+        }
+    }
+
+    public func randomStealthPhrase() -> String {
+        Self.stealthPhrases.randomElement() ?? "Stealth time?"
+    }
+
     private func ensureAdapter(for tabID: UUID, loadInitialURLIfNeeded: Bool) -> WebKitEngineAdapter {
         if let existing = adapters[tabID] {
             return existing
@@ -319,9 +368,18 @@ public final class BrowserController: NSObject, ObservableObject {
         let tab = tabManager.tabs.first(where: { $0.id == tabID })
         let workspaceKind = tab?.workspace ?? workspaceManager.activeKind
         let profile = workspaceManager.profiles.first(where: { $0.kind == workspaceKind }) ?? workspaceManager.activeProfile
-        let store: WKWebsiteDataStore = (tab?.isDisposable == true)
-            ? .nonPersistent()
-            : workspaceManager.dataStore(for: workspaceKind)
+        let store: WKWebsiteDataStore
+        if tab?.isDisposable == true {
+            if let existingStealth = stealthDataStore {
+                store = existingStealth
+            } else {
+                let fresh = WKWebsiteDataStore.nonPersistent()
+                stealthDataStore = fresh
+                store = fresh
+            }
+        } else {
+            store = workspaceManager.dataStore(for: workspaceKind)
+        }
 
         let wv = WebViewFactory.makeWebView(
             dataStore: store,
@@ -440,5 +498,17 @@ extension BrowserController: WKNavigationDelegate {
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         webView.reload()
+    }
+
+    public func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        let url = navigationAction.request.url ?? URL(string: "about:blank")!
+        let suggested = url.lastPathComponent.isEmpty ? "download" : url.lastPathComponent
+        downloadManager.trackDownload(download, suggestedFilename: suggested, sourceURL: url)
+    }
+
+    public func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        let url = navigationResponse.response.url ?? URL(string: "about:blank")!
+        let suggested = navigationResponse.response.suggestedFilename ?? (url.lastPathComponent.isEmpty ? "download" : url.lastPathComponent)
+        downloadManager.trackDownload(download, suggestedFilename: suggested, sourceURL: url)
     }
 }

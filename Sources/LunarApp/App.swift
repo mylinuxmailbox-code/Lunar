@@ -24,6 +24,12 @@ struct LunarApp: App {
                 }
                 .keyboardShortcut("t", modifiers: [.command])
 
+                Button("New Stealth Tab") {
+                    _ = appDelegate.browserController.openNewTab(isDisposable: true)
+                    appDelegate.uiState.stealthPhrase = appDelegate.browserController.randomStealthPhrase()
+                }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+
                 Button("Close Tab") {
                     if let id = appDelegate.browserController.tabManager.activeTabID {
                         appDelegate.browserController.closeTab(id: id)
@@ -69,6 +75,20 @@ struct LunarApp: App {
                     }
                 }
                 .keyboardShortcut("k", modifiers: [.command])
+
+                Button("Toggle Focus Mode") {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                        appDelegate.uiState.isFocusMode.toggle()
+                    }
+                }
+                .keyboardShortcut("f", modifiers: [.command, .shift])
+
+                Button("Downloads") {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                        appDelegate.uiState.showDownloads.toggle()
+                    }
+                }
+                .keyboardShortcut("j", modifiers: [.command])
 
                 Button("Settings…") {
                     withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
