@@ -65,47 +65,47 @@ public struct LunarBrowserView: View {
 
     public var body: some View {
         ZStack(alignment: .top) {
-            // 100% edge-to-edge content layer
-            Group {
-                if isStartPage {
-                    startScreen
-                } else {
-                    WebKitCanvas(webView: browserController.activeWebView)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .ignoresSafeArea()
+            Color(nsColor: .windowBackgroundColor)
+                .ignoresSafeArea()
 
-            // Single floating Liquid Glass top bar (hidden in Focus Mode)
-            if !uiState.isFocusMode {
-                FloatingTopBar(
-                    browserController: browserController,
-                    uiState: uiState,
-                    isAddressFocused: $isAddressFocused,
-                    namespace: glassNamespace
-                )
-                .ignoresSafeArea(edges: .top)
-                .transition(.move(edge: .top).combined(with: .opacity))
-                .zIndex(10)
-            }
-
-            // Floating 230pt Liquid Glass sidebar when toggled
-            if uiState.showSidebar && !uiState.isFocusMode {
-                HStack {
-                    FloatingTabSidebar(
+            VStack(spacing: 0) {
+                // Dedicated top chrome zone so the top bar never overlaps webpage content.
+                if !uiState.isFocusMode {
+                    FloatingTopBar(
                         browserController: browserController,
-                        tabManager: browserController.tabManager,
+                        uiState: uiState,
+                        isAddressFocused: $isAddressFocused,
                         namespace: glassNamespace
                     )
-                    .padding(.leading, 12)
-                    .padding(.top, 54)
-                    .padding(.bottom, 12)
-                    Spacer()
+                    .frame(height: 52)
+                    .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                .ignoresSafeArea()
-                .transition(.move(edge: .leading).combined(with: .opacity))
-                .zIndex(20)
+
+                // Side-by-side layout: opening the sidebar compresses the webpage cleanly.
+                HStack(spacing: 0) {
+                    if uiState.showSidebar && !uiState.isFocusMode {
+                        FloatingTabSidebar(
+                            browserController: browserController,
+                            tabManager: browserController.tabManager,
+                            namespace: glassNamespace
+                        )
+                        .padding(.leading, 10)
+                        .padding(.trailing, 8)
+                        .padding(.bottom, 10)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                    }
+
+                    Group {
+                        if isStartPage {
+                            startScreen
+                        } else {
+                            WebKitCanvas(webView: browserController.activeWebView)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             }
+            .ignoresSafeArea(edges: uiState.isFocusMode ? .all : .top)
 
             if uiState.showCommandPalette {
                 dismissBackdrop { uiState.showCommandPalette = false }

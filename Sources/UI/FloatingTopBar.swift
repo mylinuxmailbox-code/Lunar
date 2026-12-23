@@ -172,7 +172,7 @@ public struct FloatingTopBar: View {
             }
             .padding(.leading, 80) // Clearance for native macOS traffic lights
             .padding(.trailing, 12)
-            .padding(.top, 8)
+            .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
     }
