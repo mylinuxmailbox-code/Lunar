@@ -25,8 +25,8 @@ cp -R "${APP_BUNDLE}" "${STAGING}/Lunar.app"
 ln -s /Applications "${STAGING}/Applications"
 cp "${BG_TIFF}" "${STAGING}/.background/dmg-background.tiff"
 
-# Create read-write DMG sized comfortably above app contents
-hdiutil create -volname "${VOL_NAME}" -srcfolder "${STAGING}" -ov -format UDRW -size 60m "${RW_DMG}"
+# Create read-write HFS+ DMG (standard for macOS distribution DMGs; respects Finder invisible bits cleanly)
+hdiutil create -volname "${VOL_NAME}" -srcfolder "${STAGING}" -ov -fs HFS+ -format UDRW -size 60m "${RW_DMG}"
 
 MOUNT_DIR="/Volumes/${VOL_NAME}"
 if [[ -d "${MOUNT_DIR}" ]]; then
@@ -62,10 +62,12 @@ EOF
 sync
 chflags hidden "${MOUNT_DIR}/.background" || true
 chflags hidden "${MOUNT_DIR}/.DS_Store" || true
-if [[ -d "${MOUNT_DIR}/.fseventsd" ]]; then
-    chflags hidden "${MOUNT_DIR}/.fseventsd" || true
-    touch "${MOUNT_DIR}/.fseventsd/no_log" || true
+if command -v SetFile >/dev/null 2>&1; then
+    SetFile -a V "${MOUNT_DIR}/.background" || true
+    SetFile -a V "${MOUNT_DIR}/.DS_Store" || true
 fi
+# Remove .fseventsd so the volume stays clean
+rm -rf "${MOUNT_DIR}/.fseventsd" || true
 sync
 hdiutil detach "${MOUNT_DIR}" -quiet
 hdiutil convert "${RW_DMG}" -format UDZO -imagekey zlib-level=9 -o "${DMG_OUT}"
