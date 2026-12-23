@@ -217,6 +217,7 @@ public final class BrowserController: NSObject, ObservableObject {
         let adapter = ensureAdapter(for: tabID, loadInitialURLIfNeeded: false)
         omniboxText = cleanURL.absoluteString
         tabManager.updateTab(id: tabID, urlString: cleanURL.absoluteString, isLoading: true)
+        objectWillChange.send()
         dispatchLoad(cleanURL, on: adapter, tabID: tabID)
     }
 

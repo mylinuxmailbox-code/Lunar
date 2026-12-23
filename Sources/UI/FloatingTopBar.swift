@@ -6,6 +6,7 @@ import SwiftUI
 /// The address `TextField` stays permanently mounted so clicks always focus immediately.
 public struct FloatingTopBar: View {
     @ObservedObject var browserController: BrowserController
+    @ObservedObject var tabManager: TabManager
     @ObservedObject var uiState: LunarUIState
     @FocusState.Binding var isAddressFocused: Bool
     let namespace: Namespace.ID
@@ -17,13 +18,14 @@ public struct FloatingTopBar: View {
         namespace: Namespace.ID
     ) {
         self.browserController = browserController
+        self.tabManager = browserController.tabManager
         self.uiState = uiState
         self._isAddressFocused = isAddressFocused
         self.namespace = namespace
     }
 
     private var activeTab: BrowserTab? {
-        browserController.tabManager.activeTab
+        tabManager.activeTab
     }
 
     private var isSecure: Bool {

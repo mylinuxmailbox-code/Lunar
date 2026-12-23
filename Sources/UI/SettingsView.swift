@@ -99,9 +99,10 @@ public struct LunarSettingsView: View {
                 .labelsHidden()
                 .frame(width: 170)
             }
-            Text("WebKit handles caching and speculative connections natively.")
-                .font(.system(size: 11))
-                .foregroundStyle(Color.primary.opacity(0.45))
+            Toggle("Prefetching", isOn: $browserController.settings.prefetchEnabled)
+                .font(.system(size: 12.5))
+            Toggle("Low-bandwidth mode", isOn: $browserController.settings.lowBandwidthMode)
+                .font(.system(size: 12.5))
         }
     }
 

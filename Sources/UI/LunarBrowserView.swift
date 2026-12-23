@@ -40,6 +40,7 @@ public final class LunarUIState: ObservableObject {
 /// Webpage renders 100% edge-to-edge behind ONE floating `GlassEffectContainer` top bar.
 public struct LunarBrowserView: View {
     @ObservedObject var browserController: BrowserController
+    @ObservedObject var tabManager: TabManager
     @ObservedObject var uiState: LunarUIState
     @FocusState private var isAddressFocused: Bool
     @FocusState private var isStartSearchFocused: Bool
@@ -47,11 +48,12 @@ public struct LunarBrowserView: View {
 
     public init(browserController: BrowserController, uiState: LunarUIState) {
         self.browserController = browserController
+        self.tabManager = browserController.tabManager
         self.uiState = uiState
     }
 
     private var activeTab: BrowserTab? {
-        browserController.tabManager.activeTab
+        tabManager.activeTab
     }
 
     private var isStartPage: Bool {
