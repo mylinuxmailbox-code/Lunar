@@ -164,7 +164,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         maxSnapshotCacheEntries: Int = 12,
         stripTrackingParameters: Bool = true,
         blockAutoplay: Bool = false,
-        prefetchEnabled: Bool = true,
+        prefetchEnabled: Bool = false,
         lowBandwidthMode: Bool = false
     ) {
         self.hasCompletedOnboarding = hasCompletedOnboarding
