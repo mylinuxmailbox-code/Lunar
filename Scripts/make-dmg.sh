@@ -60,6 +60,13 @@ end tell
 EOF
 
 sync
+chflags hidden "${MOUNT_DIR}/.background" || true
+chflags hidden "${MOUNT_DIR}/.DS_Store" || true
+if [[ -d "${MOUNT_DIR}/.fseventsd" ]]; then
+    chflags hidden "${MOUNT_DIR}/.fseventsd" || true
+    touch "${MOUNT_DIR}/.fseventsd/no_log" || true
+fi
+sync
 hdiutil detach "${MOUNT_DIR}" -quiet
 hdiutil convert "${RW_DMG}" -format UDZO -imagekey zlib-level=9 -o "${DMG_OUT}"
 rm -rf "${STAGING}" "${RW_DMG}"
