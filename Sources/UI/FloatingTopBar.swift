@@ -134,6 +134,25 @@ public struct FloatingTopBar: View {
 
                 Spacer(minLength: 8)
 
+                // Separate Downloads circle immediately left of the right capsule
+                ChromeIconButton(
+                    systemName: "arrow.down",
+                    isActive: uiState.showDownloads,
+                    helpText: "Downloads (⌘J)"
+                ) {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                        uiState.showDownloads.toggle()
+                        if uiState.showDownloads {
+                            uiState.showCommandPalette = false
+                            uiState.showSettings = false
+                            uiState.showPerformanceCenter = false
+                        }
+                    }
+                }
+                .frame(width: 36, height: 36)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectID("lunar-circle-downloads", in: namespace)
+
                 // Right Capsule: New Tab, Command Palette, Settings
                 HStack(spacing: 2) {
                     ChromeIconButton(
