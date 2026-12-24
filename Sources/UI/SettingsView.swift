@@ -681,7 +681,7 @@ public struct LunarSettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 240)
+                .frame(width: 410)
             }
 
             HStack {

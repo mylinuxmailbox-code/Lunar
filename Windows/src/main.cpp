@@ -16,6 +16,7 @@ constexpr int kIdReload = 103;
 constexpr int kIdAddress = 104;
 constexpr int kIdGo = 105;
 constexpr int kIdStar = 106;
+constexpr int kIdExtensions = 107;
 
 lunar::LunarStore* g_store = nullptr;
 HWND g_address_bar = nullptr;
@@ -76,15 +77,34 @@ void layout_controls(HWND hwnd) {
     const int h = 30;
     int x = 10;
 
-    MoveWindow(GetDlgItem(hwnd, kIdBack), x, bar_y, 34, h, TRUE); x += 40;
-    MoveWindow(GetDlgItem(hwnd, kIdForward), x, bar_y, 34, h, TRUE); x += 40;
+    const auto mode = g_store ? g_store->operating_mode() : lunar::OperatingMode::Balanced;
+    const bool show_nav = (mode != lunar::OperatingMode::LitePro);
+    const bool show_full = !lunar::is_lite_ui(mode);
+
+    ShowWindow(GetDlgItem(hwnd, kIdBack), show_nav ? SW_SHOW : SW_HIDE);
+    ShowWindow(GetDlgItem(hwnd, kIdForward), show_nav ? SW_SHOW : SW_HIDE);
+    ShowWindow(GetDlgItem(hwnd, kIdReload), SW_SHOW);
+    ShowWindow(GetDlgItem(hwnd, kIdExtensions), show_full ? SW_SHOW : SW_HIDE);
+    ShowWindow(GetDlgItem(hwnd, kIdStar), show_full ? SW_SHOW : SW_HIDE);
+
+    if (show_nav) {
+        MoveWindow(GetDlgItem(hwnd, kIdBack), x, bar_y, 34, h, TRUE); x += 40;
+        MoveWindow(GetDlgItem(hwnd, kIdForward), x, bar_y, 34, h, TRUE); x += 40;
+    }
     MoveWindow(GetDlgItem(hwnd, kIdReload), x, bar_y, 34, h, TRUE); x += 40;
 
-    const int right_reserved = 10 + 48 + 6 + 38 + 10;
+    // Extensions button placed immediately left of the address bar (opens Chrome Web Store)
+    if (show_full) {
+        MoveWindow(GetDlgItem(hwnd, kIdExtensions), x, bar_y, 44, h, TRUE); x += 50;
+    }
+
+    const int right_reserved = show_full ? (10 + 48 + 6 + 38 + 10) : (10 + 48 + 10);
     const int addr_w = width - x - right_reserved;
     MoveWindow(g_address_bar, x, bar_y, addr_w > 120 ? addr_w : 120, h, TRUE);
     x += (addr_w > 120 ? addr_w : 120) + 6;
-    MoveWindow(GetDlgItem(hwnd, kIdStar), x, bar_y, 38, h, TRUE); x += 44;
+    if (show_full) {
+        MoveWindow(GetDlgItem(hwnd, kIdStar), x, bar_y, 38, h, TRUE); x += 44;
+    }
     MoveWindow(GetDlgItem(hwnd, kIdGo), x, bar_y, 48, h, TRUE);
 
     if (g_status_label) {
@@ -109,6 +129,7 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         make_btn(L"<", kIdBack);
         make_btn(L">", kIdForward);
         make_btn(L"R", kIdReload);
+        make_btn(L"Ext", kIdExtensions);
         g_address_bar = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", L"",
                                         WS_CHILD | WS_VISIBLE | ES_AUTOHSCROLL,
                                         0, 0, 400, 30, hwnd,
@@ -137,6 +158,10 @@ LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
         const int id = LOWORD(wParam);
         if (id == kIdGo) {
             navigate_from_address_bar(hwnd);
+        } else if (id == kIdExtensions) {
+            const std::wstring store_url = utf8_to_wide(lunar::kChromeWebStoreURL);
+            ShellExecuteW(hwnd, L"open", store_url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+            update_status("Opened Chrome Web Store: " + std::string(lunar::kChromeWebStoreURL));
         } else if (id == kIdStar && g_store && !g_current_url.empty()) {
             const bool starred = g_store->toggle_star(g_current_url);
             update_status(starred ? ("Starred: " + g_current_url) : ("Unstarred: " + g_current_url));

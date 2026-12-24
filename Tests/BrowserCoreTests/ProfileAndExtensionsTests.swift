@@ -283,7 +283,7 @@ struct ProfileAndExtensionsTests {
 
         let pm = LunarProfileManager(storageDirectory: dir)
         let s1 = pm.addWebsiteShortcut(title: "YouTube", urlString: "https://youtube.com", key: "y")
-        #expect(s1?.displayChord == "⌥⌘Y")
+        #expect(s1?.displayChord == "Option+Cmd+Y")
         #expect(pm.websiteShortcut(forKey: "Y")?.urlString == "https://youtube.com")
 
         // Replacing same key updates binding cleanly.

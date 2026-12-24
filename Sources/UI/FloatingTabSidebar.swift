@@ -105,9 +105,9 @@ public struct FloatingTabSidebar: View {
 
             Spacer(minLength: 0)
 
-            // Scrollable workspace pills + right-side Add Workspace (+) button
+            // Scrollable workspace pills + Switcher Menu + Add Workspace (+) button
             HStack(spacing: 4) {
-                ScrollView(.horizontal, showsIndicators: false) {
+                ScrollView(.horizontal, showsIndicators: true) {
                     HStack(spacing: 4) {
                         ForEach(BrowserProfileKind.allCases, id: \.self) { kind in
                             let selected = workspaceManager.activeCustomWorkspaceID == nil && workspaceManager.activeKind == kind
@@ -157,6 +157,56 @@ public struct FloatingTabSidebar: View {
                             }
                         }
                     }
+                }
+
+                if !workspaceManager.customWorkspaces.isEmpty {
+                    Menu {
+                        Section("Built-in") {
+                            ForEach(BrowserProfileKind.allCases, id: \.self) { kind in
+                                let selected = workspaceManager.activeCustomWorkspaceID == nil && workspaceManager.activeKind == kind
+                                Button {
+                                    browserController.switchWorkspace(kind)
+                                } label: {
+                                    if selected {
+                                        Label(label(for: kind), systemImage: "checkmark")
+                                    } else {
+                                        Text(label(for: kind))
+                                    }
+                                }
+                            }
+                        }
+                        Section("Custom Workspaces") {
+                            ForEach(workspaceManager.customWorkspaces) { ws in
+                                let selected = workspaceManager.activeCustomWorkspaceID == ws.id
+                                Button {
+                                    workspaceManager.selectCustomWorkspace(id: ws.id)
+                                } label: {
+                                    if selected {
+                                        Label(ws.name, systemImage: "checkmark")
+                                    } else {
+                                        Text(ws.name)
+                                    }
+                                }
+                            }
+                        }
+                        if let activeID = workspaceManager.activeCustomWorkspaceID {
+                            Divider()
+                            Button("Delete Active Workspace", role: .destructive) {
+                                workspaceManager.removeCustomWorkspace(id: activeID)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 11, weight: .medium))
+                            .symbolRenderingMode(.hierarchical)
+                            .foregroundStyle(Color.primary.opacity(0.75))
+                            .frame(width: 24, height: 24)
+                            .contentShape(Circle())
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Switch Workspace")
                 }
 
                 ChromeIconButton(

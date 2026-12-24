@@ -99,7 +99,7 @@ public struct LunarBrowserView: View {
                     .frame(height: 52)
                     .transition(.move(edge: .top).combined(with: .opacity))
 
-                    if browserController.settings.tabLayout == .horizontal {
+                    if browserController.settings.tabLayout == .horizontal && !browserController.settings.operatingMode.isLiteUI {
                         HorizontalTabBar(
                             browserController: browserController,
                             uiState: uiState
@@ -110,7 +110,7 @@ public struct LunarBrowserView: View {
 
                 // Side-by-side layout: opening the sidebar compresses the webpage cleanly.
                 HStack(spacing: 0) {
-                    if uiState.showSidebar && !uiState.isFocusMode {
+                    if uiState.showSidebar && !uiState.isFocusMode && !browserController.settings.operatingMode.isLiteUI {
                         FloatingTabSidebar(
                             browserController: browserController,
                             tabManager: browserController.tabManager,
@@ -230,11 +230,16 @@ public struct LunarBrowserView: View {
 
             if uiState.showDownloads {
                 dismissBackdrop { uiState.showDownloads = false }
-                downloadsPanel
-                    .padding(.top, 54)
-                    .ignoresSafeArea(edges: .top)
-                    .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-                    .zIndex(30)
+                DownloadsPanelView(
+                    downloadManager: browserController.downloadManager,
+                    uiState: uiState
+                ) { url in
+                    browserController.setDownloadDirectory(url)
+                }
+                .padding(.top, 54)
+                .ignoresSafeArea(edges: .top)
+                .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                .zIndex(30)
             }
 
             if uiState.showPerformanceCenter {
@@ -246,8 +251,42 @@ public struct LunarBrowserView: View {
                     .zIndex(30)
             }
 
-            // Floating Stealth Mode button anchored bottom-right (hidden in Focus Mode)
-            if !uiState.isFocusMode {
+            // Subtle Exit Focus Mode pill so users can never get trapped when chrome is hidden.
+            if uiState.isFocusMode {
+                VStack {
+                    HStack {
+                        Spacer()
+                        Button {
+                            withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                                uiState.isFocusMode = false
+                            }
+                        } label: {
+                            HStack(spacing: 5) {
+                                Image(systemName: "arrow.down.right.and.arrow.up.left")
+                                    .font(.system(size: 11, weight: .medium))
+                                Text("Exit Focus")
+                                    .font(.system(size: 11.5, weight: .medium))
+                            }
+                            .foregroundStyle(Color.primary.opacity(0.88))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .glassEffect(.regular.interactive(), in: .capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .opacity(0.55)
+                        .padding(.top, 10)
+                        .padding(.trailing, 14)
+                        .help("Exit Focus Mode (Cmd + Shift + F or Esc)")
+                    }
+                    Spacer()
+                }
+                .ignoresSafeArea(edges: .top)
+                .zIndex(25)
+                .transition(.opacity)
+            }
+
+            // Floating Stealth Mode button anchored bottom-right (hidden in Focus, Lite, and Lite Pro Modes)
+            if !uiState.isFocusMode && !browserController.settings.operatingMode.isLiteUI {
                 VStack {
                     Spacer()
                     HStack {
@@ -255,7 +294,7 @@ public struct LunarBrowserView: View {
                         ChromeIconButton(
                             systemName: isStealthActive ? "eye" : "eye.slash",
                             isActive: isStealthActive,
-                            helpText: isStealthActive ? "Exit Stealth Mode" : "Enter Stealth Mode (⌘⇧N)"
+                            helpText: isStealthActive ? "Exit Stealth Mode" : "Enter Stealth Mode (Cmd + Shift + N)"
                         ) {
                             withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
                                 if isStealthActive {
@@ -305,13 +344,35 @@ public struct LunarBrowserView: View {
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showBookmarks)
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showWebsiteShortcuts)
         .background(
-            WebsiteShortcutKeyMonitorView { key in
-                if let shortcut = browserController.profileManager.websiteShortcut(forKey: key) {
-                    _ = browserController.openNewTab(urlString: shortcut.urlString, isDisposable: false)
-                    return true
+            WebsiteShortcutKeyMonitorView(
+                onTrigger: { key in
+                    if let shortcut = browserController.profileManager.websiteShortcut(forKey: key) {
+                        _ = browserController.openNewTab(urlString: shortcut.urlString, isDisposable: false)
+                        return true
+                    }
+                    return false
+                },
+                onToggleFocusMode: {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                        uiState.isFocusMode.toggle()
+                    }
+                },
+                onEscape: {
+                    if uiState.isFocusMode
+                        && !uiState.showSettings
+                        && !uiState.showCommandPalette
+                        && !uiState.showBookmarks
+                        && !uiState.showDownloads
+                        && !uiState.showWebsiteShortcuts
+                        && !isAddressFocused {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                            uiState.isFocusMode = false
+                        }
+                        return true
+                    }
+                    return false
                 }
-                return false
-            }
+            )
         )
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showDownloads)
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: uiState.showPerformanceCenter)
@@ -531,63 +592,6 @@ public struct LunarBrowserView: View {
         default:
             break
         }
-    }
-
-    // MARK: - Downloads Panel
-
-    private var downloadsPanel: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Downloads")
-                    .font(.system(size: 14, weight: .semibold))
-                Spacer()
-                if !browserController.downloadManager.downloads.isEmpty {
-                    Button("Clear") { browserController.downloadManager.clearCompleted() }
-                        .buttonStyle(.plain)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Color.primary.opacity(0.55))
-                }
-                ChromeIconButton(systemName: "xmark", helpText: "Close") {
-                    uiState.showDownloads = false
-                }
-            }
-            if browserController.downloadManager.downloads.isEmpty {
-                Text("No downloads yet.")
-                    .font(.system(size: 12.5))
-                    .foregroundStyle(Color.primary.opacity(0.50))
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.vertical, 20)
-            } else {
-                ForEach(browserController.downloadManager.downloads) { entry in
-                    HStack(spacing: 8) {
-                        Image(systemName: entry.status == .completed ? "doc" : "arrow.down.circle")
-                            .font(.system(size: 13))
-                            .foregroundStyle(Color.primary.opacity(0.75))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(entry.filename).font(.system(size: 12.5)).lineLimit(1)
-                            if entry.status == .downloading {
-                                ProgressView(value: entry.progress).controlSize(.small)
-                            } else {
-                                Text(entry.status.rawValue).font(.system(size: 11)).foregroundStyle(Color.primary.opacity(0.50))
-                            }
-                        }
-                        Spacer()
-                        if entry.status == .downloading {
-                            ChromeIconButton(systemName: "xmark", helpText: "Cancel") {
-                                browserController.downloadManager.cancelDownload(id: entry.id)
-                            }
-                        } else if entry.destinationURL != nil {
-                            ChromeIconButton(systemName: "folder", helpText: "Reveal in Finder") {
-                                browserController.downloadManager.revealInFinder(id: entry.id)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .padding(16)
-        .frame(width: 420)
-        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     // MARK: - Optional Performance Center (on-demand sampling only)

@@ -145,7 +145,7 @@ public struct WebsiteShortcut: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var displayChord: String {
-        "⌥⌘\(key.uppercased())"
+        "Option+Cmd+\(key.uppercased())"
     }
 }
 

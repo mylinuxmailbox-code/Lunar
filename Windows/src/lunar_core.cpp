@@ -167,6 +167,40 @@ TabLayout tab_layout_from_string(const std::string& s) {
     return s == "Horizontal" ? TabLayout::Horizontal : TabLayout::Vertical;
 }
 
+std::string to_string(OperatingMode mode) {
+    switch (mode) {
+    case OperatingMode::Performance: return "Performance";
+    case OperatingMode::Balanced: return "Balanced";
+    case OperatingMode::Eco: return "Eco";
+    case OperatingMode::Lite: return "Lite";
+    case OperatingMode::LitePro: return "Lite Pro";
+    }
+    return "Balanced";
+}
+
+OperatingMode operating_mode_from_string(const std::string& s) {
+    if (s == "Performance") return OperatingMode::Performance;
+    if (s == "Eco") return OperatingMode::Eco;
+    if (s == "Lite") return OperatingMode::Lite;
+    if (s == "Lite Pro") return OperatingMode::LitePro;
+    return OperatingMode::Balanced;
+}
+
+std::size_t max_resident_inactive_tabs(OperatingMode mode) {
+    switch (mode) {
+    case OperatingMode::Performance: return 8;
+    case OperatingMode::Balanced: return 4;
+    case OperatingMode::Eco: return 2;
+    case OperatingMode::Lite: return 2;
+    case OperatingMode::LitePro: return 1;
+    }
+    return 4;
+}
+
+bool is_lite_ui(OperatingMode mode) {
+    return mode == OperatingMode::Lite || mode == OperatingMode::LitePro;
+}
+
 std::string to_string(AccountProvider provider) {
     switch (provider) {
     case AccountProvider::Google: return "Google";
@@ -357,6 +391,38 @@ void LunarStore::set_tab_layout(TabLayout layout) {
 void LunarStore::set_search_engine(SearchEngine engine) {
     search_engine_ = engine;
     save();
+}
+
+void LunarStore::set_operating_mode(OperatingMode mode) {
+    operating_mode_ = mode;
+    save();
+}
+
+void LunarStore::set_download_directory(const std::string& path) {
+    download_directory_ = url_utils::trim(path);
+    save();
+}
+
+void LunarStore::add_extension(const std::string& name, const std::string& path) {
+    const std::string clean_name = url_utils::trim(name);
+    const std::string clean_path = url_utils::trim(path);
+    if (clean_name.empty() || clean_path.empty()) return;
+    extensions_.push_back(ExtensionEntry{clean_name, clean_path, true});
+    save();
+}
+
+bool LunarStore::toggle_extension(std::size_t index) {
+    if (index >= extensions_.size()) return false;
+    extensions_[index].is_enabled = !extensions_[index].is_enabled;
+    save();
+    return true;
+}
+
+bool LunarStore::remove_extension(std::size_t index) {
+    if (index >= extensions_.size()) return false;
+    extensions_.erase(extensions_.begin() + static_cast<std::ptrdiff_t>(index));
+    save();
+    return true;
 }
 
 Profile& LunarStore::create_profile(const std::string& display_name, const std::string& email) {
@@ -641,7 +707,15 @@ bool LunarStore::save() const {
     out << "META\t" << active_profile_index_
         << "\t" << to_string(tab_layout_)
         << "\t" << to_string(search_engine_)
-        << "\t" << next_id_ << "\n";
+        << "\t" << next_id_
+        << "\t" << to_string(operating_mode_)
+        << "\t" << escape_field(download_directory_) << "\n";
+
+    for (const auto& ext : extensions_) {
+        out << "EXT\t" << escape_field(ext.name)
+            << "\t" << escape_field(ext.path)
+            << "\t" << (ext.is_enabled ? "1" : "0") << "\n";
+    }
 
     for (const auto& p : profiles_) {
         out << "PROFILE\t" << escape_field(p.id)
@@ -684,6 +758,7 @@ bool LunarStore::load() {
     if (!in.is_open()) return false;
 
     profiles_.clear();
+    extensions_.clear();
     std::string line;
     while (std::getline(in, line)) {
         if (line.empty()) continue;
@@ -695,6 +770,10 @@ bool LunarStore::load() {
             tab_layout_ = tab_layout_from_string(f[2]);
             search_engine_ = search_engine_from_string(f[3]);
             next_id_ = static_cast<std::uint64_t>(std::strtoull(f[4].c_str(), nullptr, 10));
+            if (f.size() >= 6) operating_mode_ = operating_mode_from_string(f[5]);
+            if (f.size() >= 7) download_directory_ = f[6];
+        } else if (f[0] == "EXT" && f.size() >= 4) {
+            extensions_.push_back(ExtensionEntry{f[1], f[2], f[3] == "1"});
         } else if (f[0] == "PROFILE" && f.size() >= 4) {
             Profile p;
             p.id = f[1];

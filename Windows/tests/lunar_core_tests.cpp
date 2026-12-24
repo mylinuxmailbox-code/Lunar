@@ -94,12 +94,46 @@ void test_history_cap() {
     std::filesystem::remove_all(dir, ec);
 }
 
+void test_modes_downloads_and_extensions() {
+    const auto dir = make_temp_dir("win-v13");
+    {
+        lunar::LunarStore store(dir);
+        assert(lunar::max_resident_inactive_tabs(lunar::OperatingMode::Performance) == 8);
+        assert(lunar::max_resident_inactive_tabs(lunar::OperatingMode::Balanced) == 4);
+        assert(lunar::max_resident_inactive_tabs(lunar::OperatingMode::Eco) == 2);
+        assert(lunar::max_resident_inactive_tabs(lunar::OperatingMode::Lite) == 2);
+        assert(lunar::max_resident_inactive_tabs(lunar::OperatingMode::LitePro) == 1);
+        assert(!lunar::is_lite_ui(lunar::OperatingMode::Eco));
+        assert(lunar::is_lite_ui(lunar::OperatingMode::Lite));
+        assert(lunar::is_lite_ui(lunar::OperatingMode::LitePro));
+
+        store.set_operating_mode(lunar::OperatingMode::LitePro);
+        store.set_download_directory("C:\\Users\\Lunar\\Downloads");
+        store.add_extension("uBlock Origin Lite", "C:\\Extensions\\ubol");
+        assert(store.extensions().size() == 1);
+        assert(store.toggle_extension(0));
+        assert(!store.extensions()[0].is_enabled);
+    }
+
+    lunar::LunarStore reloaded(dir);
+    assert(reloaded.operating_mode() == lunar::OperatingMode::LitePro);
+    assert(reloaded.download_directory() == "C:\\Users\\Lunar\\Downloads");
+    assert(reloaded.extensions().size() == 1);
+    assert(!reloaded.extensions()[0].is_enabled);
+    assert(reloaded.remove_extension(0));
+    assert(reloaded.extensions().empty());
+
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}
+
 } // namespace
 
 int main() {
     test_url_and_privacy();
     test_profiles_lists_stars_shortcuts_and_persistence();
     test_history_cap();
+    test_modes_downloads_and_extensions();
     std::cout << "All lunar_core C++20 tests passed.\n";
     return 0;
 }

@@ -81,6 +81,12 @@ public final class BrowserController: NSObject, ObservableObject {
         )
         self.timingRecorder = timingRecorder
         self.downloadManager = DownloadManager()
+        if let savedPath = settings.downloadDirectoryPath, !savedPath.isEmpty {
+            let dirURL = URL(fileURLWithPath: savedPath, isDirectory: true)
+            if FileManager.default.fileExists(atPath: dirURL.path) {
+                self.downloadManager.destinationDirectory = dirURL
+            }
+        }
         self.quickActionsStore = QuickActionsStore()
         self.profileManager = profileManager
         self.extensionsManager = extensionsManager
@@ -92,6 +98,21 @@ public final class BrowserController: NSObject, ObservableObject {
 
         lifecycleManager.onMemoryPressureTrim = { [weak self] in
             self?.suspendExcessInactiveTabs()
+        }
+
+        // Energy efficiency: hibernate excess inactive tabs when Lunar resigns active.
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self,
+                      self.settings.operatingMode == .eco || self.settings.operatingMode.isLiteUI else {
+                    return
+                }
+                self.suspendExcessInactiveTabs()
+            }
         }
 
         if !deferInitialTab && settings.hasCompletedOnboarding && tabManager.tabs.isEmpty {
@@ -265,12 +286,19 @@ public final class BrowserController: NSObject, ObservableObject {
     public func applyOperatingMode(_ mode: OperatingMode) {
         var updated = settings
         updated.operatingMode = mode
-        if mode == .eco {
+        if mode == .eco || mode == .lite || mode == .litePro {
             updated.prefetchEnabled = false
             updated.lowBandwidthMode = true
         }
         settings = updated
         suspendExcessInactiveTabs()
+    }
+
+    public func setDownloadDirectory(_ url: URL) {
+        downloadManager.destinationDirectory = url
+        var updated = settings
+        updated.downloadDirectoryPath = url.path
+        settings = updated
     }
 
     public func applyThemeToAllTabs() {}
@@ -474,7 +502,33 @@ extension BrowserController: WKNavigationDelegate {
             decisionHandler(.cancel)
             return
         }
-        decisionHandler(NavigationManager.isAllowedScheme(url) ? .allow : .cancel)
+        if !NavigationManager.isAllowedScheme(url) {
+            decisionHandler(.cancel)
+            return
+        }
+        if navigationAction.shouldPerformDownload {
+            decisionHandler(.download)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        decidePolicyFor navigationResponse: WKNavigationResponse,
+        decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void
+    ) {
+        if let http = navigationResponse.response as? HTTPURLResponse,
+           let disposition = http.value(forHTTPHeaderField: "Content-Disposition"),
+           disposition.lowercased().contains("attachment") {
+            decisionHandler(.download)
+            return
+        }
+        if !navigationResponse.canShowMIMEType {
+            decisionHandler(.download)
+            return
+        }
+        decisionHandler(.allow)
     }
 
     public func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -552,13 +606,48 @@ extension BrowserController: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
         let url = navigationAction.request.url ?? URL(string: "about:blank")!
         let suggested = url.lastPathComponent.isEmpty ? "download" : url.lastPathComponent
-        downloadManager.trackDownload(download, suggestedFilename: suggested, sourceURL: url)
+        let scheme = url.scheme?.lowercased() ?? ""
+        if scheme == "http" || scheme == "https" {
+            // Hand HTTP(S) downloads to URLSessionDownloadDelegate for live byte progress, speed, ETA & instant cancel.
+            download.cancel { _ in }
+            handoffDownloadToURLSession(url: url, suggestedFilename: suggested, expectedBytes: 0, webView: webView)
+        } else {
+            downloadManager.trackDownload(download, suggestedFilename: suggested, sourceURL: url)
+        }
     }
 
     public func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
         let url = navigationResponse.response.url ?? URL(string: "about:blank")!
         let suggested = navigationResponse.response.suggestedFilename ?? (url.lastPathComponent.isEmpty ? "download" : url.lastPathComponent)
-        downloadManager.trackDownload(download, suggestedFilename: suggested, sourceURL: url)
+        let expected = navigationResponse.response.expectedContentLength
+        let scheme = url.scheme?.lowercased() ?? ""
+        if scheme == "http" || scheme == "https" {
+            download.cancel { _ in }
+            handoffDownloadToURLSession(url: url, suggestedFilename: suggested, expectedBytes: expected, webView: webView)
+        } else {
+            downloadManager.trackDownload(download, suggestedFilename: suggested, sourceURL: url)
+        }
+    }
+
+    private func handoffDownloadToURLSession(url: URL, suggestedFilename: String, expectedBytes: Int64, webView: WKWebView) {
+        let cookieStore = webView.configuration.websiteDataStore.httpCookieStore
+        let userAgent = webView.customUserAgent
+        cookieStore.getAllCookies { [weak self] cookies in
+            let matching = cookies.filter { cookie in
+                guard let host = url.host?.lowercased() else { return false }
+                let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                return host == domain || host.hasSuffix(".\(domain)")
+            }
+            Task { @MainActor [weak self] in
+                self?.downloadManager.startURLSessionDownload(
+                    url: url,
+                    suggestedFilename: suggestedFilename,
+                    expectedBytes: expectedBytes,
+                    cookies: matching,
+                    userAgent: userAgent
+                )
+            }
+        }
     }
 }
 

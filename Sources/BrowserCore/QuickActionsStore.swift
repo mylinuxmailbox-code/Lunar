@@ -26,13 +26,13 @@ public final class QuickActionsStore: ObservableObject {
 
     public static let defaultActions: [QuickActionItem] = [
         QuickActionItem(id: "new-tab", title: "New Tab", iconName: "plus", shortcut: "⌘T"),
-        QuickActionItem(id: "new-stealth-tab", title: "New Stealth Tab", iconName: "eye.slash", shortcut: "⌘⇧N"),
+        QuickActionItem(id: "new-stealth-tab", title: "New Stealth Tab", iconName: "eye.slash", shortcut: "Cmd+Shift+N"),
         QuickActionItem(id: "close-tab", title: "Close Tab", iconName: "xmark", shortcut: "⌘W"),
         QuickActionItem(id: "toggle-sidebar", title: "Toggle Sidebar", iconName: "sidebar.left", shortcut: "⌘S"),
-        QuickActionItem(id: "toggle-focus", title: "Toggle Focus Mode", iconName: "viewfinder", shortcut: "⌘⇧F"),
+        QuickActionItem(id: "toggle-focus", title: "Toggle Focus Mode", iconName: "viewfinder", shortcut: "Cmd+Shift+F"),
         QuickActionItem(id: "open-downloads", title: "Downloads", iconName: "arrow.down.circle", shortcut: "⌘J"),
-        QuickActionItem(id: "open-privacy", title: "Privacy Shield", iconName: "lock.shield", shortcut: "⌘⇧P"),
-        QuickActionItem(id: "open-performance", title: "Performance Center", iconName: "speedometer", shortcut: "⌘⌥P"),
+        QuickActionItem(id: "open-privacy", title: "Privacy Shield", iconName: "lock.shield", shortcut: "Cmd+Shift+P"),
+        QuickActionItem(id: "open-performance", title: "Performance Center", iconName: "speedometer", shortcut: "Option+Cmd+P"),
         QuickActionItem(id: "hibernate-tabs", title: "Hibernate Inactive Tabs", iconName: "moon.zzz", shortcut: ""),
         QuickActionItem(id: "open-settings", title: "Settings", iconName: "gearshape", shortcut: "⌘,")
     ]

@@ -23,7 +23,7 @@ public struct WebsiteShortcutsPopover: View {
                 Text("Website Shortcuts")
                     .font(.system(size: 13.5, weight: .semibold))
                 Spacer()
-                Text("Trigger with ⌥⌘ + Key")
+                Text("Trigger with Option + Cmd + Key")
                     .font(.system(size: 10.5))
                     .foregroundStyle(Color.primary.opacity(0.45))
             }

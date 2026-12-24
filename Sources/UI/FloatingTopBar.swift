@@ -1,4 +1,5 @@
 import BrowserCore
+import Shared
 import SwiftUI
 
 /// Single floating Liquid Glass navigation layer anchored over the top edge of the window.
@@ -38,9 +39,56 @@ public struct FloatingTopBar: View {
         activeTab?.isLoading ?? false
     }
 
+    private var mode: OperatingMode {
+        browserController.settings.operatingMode
+    }
+
     public var body: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
+                if mode == .lite {
+                    // Lite mode: ONLY Back, Forward, Reload + Search (+ Settings icon to switch back)
+                    HStack(spacing: 2) {
+                        ChromeIconButton(
+                            systemName: "chevron.left",
+                            isDisabled: !browserController.canGoBack,
+                            helpText: "Back (⌘[)"
+                        ) {
+                            browserController.goBack()
+                        }
+                        ChromeIconButton(
+                            systemName: "chevron.right",
+                            isDisabled: !browserController.canGoForward,
+                            helpText: "Forward (⌘])"
+                        ) {
+                            browserController.goForward()
+                        }
+                        ChromeIconButton(
+                            systemName: isLoading ? "xmark" : "arrow.clockwise",
+                            helpText: isLoading ? "Stop Loading" : "Reload (⌘R)"
+                        ) {
+                            if isLoading { browserController.stopLoading() } else { browserController.reload() }
+                        }
+                    }
+                    .padding(.horizontal, 6)
+                    .frame(height: 36)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .glassEffectID("lunar-capsule-nav", in: namespace)
+
+                    Spacer(minLength: 8)
+                    omniboxCapsule(showReloadButton: false)
+                    Spacer(minLength: 8)
+
+                    liteSettingsCircle
+                } else if mode == .litePro {
+                    // Lite Pro mode: ONLY Search & Reload (+ minimal Settings icon to switch back)
+                    Spacer(minLength: 8)
+                    omniboxCapsule(showReloadButton: true)
+                    Spacer(minLength: 8)
+
+                    liteSettingsCircle
+                } else {
+                // Full Lunar UI (Performance / Balanced / Eco)
                 // Left Capsule: Sidebar toggle, hairline divider, Back, Forward
                 HStack(spacing: 2) {
                     ChromeIconButton(
@@ -133,102 +181,32 @@ public struct FloatingTopBar: View {
                     }
                 }
 
+                // Separate Extensions circle immediately left of the address bar (Safari / WebExtensions)
+                ChromeIconButton(
+                    systemName: "puzzlepiece.extension",
+                    isActive: uiState.showSettings && uiState.settingsTab == .extensions,
+                    helpText: "Lunar Extensions (Safari / WebExtensions)"
+                ) {
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                        if uiState.showSettings && uiState.settingsTab == .extensions {
+                            uiState.showSettings = false
+                        } else {
+                            uiState.settingsTab = .extensions
+                            uiState.showSettings = true
+                            uiState.showBookmarks = false
+                            uiState.showCommandPalette = false
+                            uiState.showDownloads = false
+                            uiState.showWebsiteShortcuts = false
+                        }
+                    }
+                }
+                .frame(width: 36, height: 36)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffectID("lunar-circle-extensions", in: namespace)
+
                 Spacer(minLength: 8)
 
-                // Center Capsule: Permanently mounted address & search TextField
-                HStack(spacing: 8) {
-                    Image(systemName: isSecure ? "lock.fill" : "globe")
-                        .font(.system(size: 12.5, weight: .medium))
-                        .symbolRenderingMode(.hierarchical)
-                        .foregroundStyle(Color.primary.opacity(0.62))
-
-                    TextField("Search anything or enter website", text: $browserController.omniboxText)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 13))
-                        .foregroundStyle(Color.primary)
-                        .focused($isAddressFocused)
-                        .onChange(of: isAddressFocused) { _, focused in
-                            if focused {
-                                uiState.selectedSuggestionIndex = -1
-                                // Auto-select entire URL on click/focus so deleting or copying is instant.
-                                DispatchQueue.main.async {
-                                    NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
-                                }
-                            } else {
-                                uiState.selectedSuggestionIndex = -1
-                            }
-                        }
-                        .onChange(of: browserController.omniboxText) { _, _ in
-                            uiState.selectedSuggestionIndex = -1
-                        }
-                        .onKeyPress(.downArrow) {
-                            let count = profileManager.addressSuggestions(for: browserController.omniboxText).count
-                            guard isAddressFocused, count > 0 else { return .ignored }
-                            uiState.selectedSuggestionIndex = (uiState.selectedSuggestionIndex + 1) % count
-                            return .handled
-                        }
-                        .onKeyPress(.upArrow) {
-                            let count = profileManager.addressSuggestions(for: browserController.omniboxText).count
-                            guard isAddressFocused, count > 0 else { return .ignored }
-                            uiState.selectedSuggestionIndex = uiState.selectedSuggestionIndex <= 0
-                                ? count - 1
-                                : uiState.selectedSuggestionIndex - 1
-                            return .handled
-                        }
-                        .onKeyPress(.escape) {
-                            guard isAddressFocused else { return .ignored }
-                            isAddressFocused = false
-                            uiState.selectedSuggestionIndex = -1
-                            return .handled
-                        }
-                        .onSubmit {
-                            let suggestions = profileManager.addressSuggestions(for: browserController.omniboxText)
-                            let chosen: String
-                            if uiState.selectedSuggestionIndex >= 0,
-                               uiState.selectedSuggestionIndex < suggestions.count {
-                                chosen = suggestions[uiState.selectedSuggestionIndex].urlString
-                            } else {
-                                chosen = browserController.omniboxText
-                                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                            }
-                            uiState.selectedSuggestionIndex = -1
-                            isAddressFocused = false
-                            guard !chosen.isEmpty else { return }
-                            browserController.navigate(to: chosen)
-                        }
-
-                    if isLoading {
-                        ChromeIconButton(
-                            systemName: "xmark",
-                            helpText: "Stop Loading"
-                        ) {
-                            browserController.stopLoading()
-                        }
-                    } else if !browserController.omniboxText.isEmpty {
-                        ChromeIconButton(
-                            systemName: "arrow.clockwise",
-                            helpText: "Reload (⌘R)"
-                        ) {
-                            browserController.reload()
-                        }
-                    }
-                }
-                .padding(.leading, 12)
-                .padding(.trailing, 4)
-                .frame(minWidth: 260, idealWidth: 460, maxWidth: 520)
-                .frame(height: 36)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                .glassEffectID("lunar-capsule-omnibox", in: namespace)
-                .overlay(alignment: .bottom) {
-                    if isLoading {
-                        ProgressView()
-                            .progressViewStyle(.linear)
-                            .scaleEffect(x: 1.0, y: 0.45, anchor: .center)
-                            .frame(maxWidth: 440, maxHeight: 2)
-                            .offset(y: 4)
-                            .transition(.opacity)
-                    }
-                }
+                omniboxCapsule(showReloadButton: true)
 
                 Spacer(minLength: 8)
 
@@ -236,7 +214,7 @@ public struct FloatingTopBar: View {
                 ChromeIconButton(
                     systemName: "keyboard",
                     isActive: uiState.showWebsiteShortcuts,
-                    helpText: "Website Shortcuts (⌥⌘ + Key)"
+                    helpText: "Website Shortcuts (Option + Cmd + Key)"
                 ) {
                     withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
                         uiState.showWebsiteShortcuts.toggle()
@@ -273,7 +251,7 @@ public struct FloatingTopBar: View {
                 .glassEffect(.regular.interactive(), in: .circle)
                 .glassEffectID("lunar-circle-downloads", in: namespace)
 
-                // Right Capsule: New Tab, Command Palette, Settings
+                // Right Capsule: New Tab, Command Palette, Profile, Settings
                 HStack(spacing: 2) {
                     ChromeIconButton(
                         systemName: "plus",
@@ -327,11 +305,125 @@ public struct FloatingTopBar: View {
                 .frame(height: 36)
                 .glassEffect(.regular.interactive(), in: .capsule)
                 .glassEffectID("lunar-capsule-actions", in: namespace)
+                }
             }
             .padding(.leading, 80) // Clearance for native macOS traffic lights
             .padding(.trailing, 12)
             .padding(.vertical, 8)
             .contentShape(Rectangle())
+        }
+    }
+
+    private var liteSettingsCircle: some View {
+        ChromeIconButton(
+            systemName: "gearshape",
+            isActive: uiState.showSettings,
+            helpText: "Settings / Switch Mode (⌘,)"
+        ) {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                uiState.settingsTab = .modes
+                uiState.showSettings.toggle()
+            }
+        }
+        .frame(width: 36, height: 36)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .glassEffectID("lunar-circle-lite-settings", in: namespace)
+    }
+
+    private func omniboxCapsule(showReloadButton: Bool) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: isSecure ? "lock.fill" : "globe")
+                .font(.system(size: 12.5, weight: .medium))
+                .symbolRenderingMode(.hierarchical)
+                .foregroundStyle(Color.primary.opacity(0.62))
+
+            TextField("Search anything or enter website", text: $browserController.omniboxText)
+                .textFieldStyle(.plain)
+                .font(.system(size: 13))
+                .foregroundStyle(Color.primary)
+                .focused($isAddressFocused)
+                .onChange(of: isAddressFocused) { _, focused in
+                    if focused {
+                        uiState.selectedSuggestionIndex = -1
+                        DispatchQueue.main.async {
+                            NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil)
+                        }
+                    } else {
+                        uiState.selectedSuggestionIndex = -1
+                    }
+                }
+                .onChange(of: browserController.omniboxText) { _, _ in
+                    uiState.selectedSuggestionIndex = -1
+                }
+                .onKeyPress(.downArrow) {
+                    let count = profileManager.addressSuggestions(for: browserController.omniboxText).count
+                    guard isAddressFocused, count > 0 else { return .ignored }
+                    uiState.selectedSuggestionIndex = (uiState.selectedSuggestionIndex + 1) % count
+                    return .handled
+                }
+                .onKeyPress(.upArrow) {
+                    let count = profileManager.addressSuggestions(for: browserController.omniboxText).count
+                    guard isAddressFocused, count > 0 else { return .ignored }
+                    uiState.selectedSuggestionIndex = uiState.selectedSuggestionIndex <= 0
+                        ? count - 1
+                        : uiState.selectedSuggestionIndex - 1
+                    return .handled
+                }
+                .onKeyPress(.escape) {
+                    guard isAddressFocused else { return .ignored }
+                    isAddressFocused = false
+                    uiState.selectedSuggestionIndex = -1
+                    return .handled
+                }
+                .onSubmit {
+                    let suggestions = profileManager.addressSuggestions(for: browserController.omniboxText)
+                    let chosen: String
+                    if uiState.selectedSuggestionIndex >= 0,
+                       uiState.selectedSuggestionIndex < suggestions.count {
+                        chosen = suggestions[uiState.selectedSuggestionIndex].urlString
+                    } else {
+                        chosen = browserController.omniboxText
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                    uiState.selectedSuggestionIndex = -1
+                    isAddressFocused = false
+                    guard !chosen.isEmpty else { return }
+                    browserController.navigate(to: chosen)
+                }
+
+            if showReloadButton {
+                if isLoading {
+                    ChromeIconButton(
+                        systemName: "xmark",
+                        helpText: "Stop Loading"
+                    ) {
+                        browserController.stopLoading()
+                    }
+                } else if !browserController.omniboxText.isEmpty || mode == .litePro {
+                    ChromeIconButton(
+                        systemName: "arrow.clockwise",
+                        helpText: "Reload (⌘R)"
+                    ) {
+                        browserController.reload()
+                    }
+                }
+            }
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .frame(minWidth: 260, idealWidth: 460, maxWidth: 520)
+        .frame(height: 36)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        .glassEffectID("lunar-capsule-omnibox", in: namespace)
+        .overlay(alignment: .bottom) {
+            if isLoading {
+                ProgressView()
+                    .progressViewStyle(.linear)
+                    .scaleEffect(x: 1.0, y: 0.45, anchor: .center)
+                    .frame(maxWidth: 440, maxHeight: 2)
+                    .offset(y: 4)
+                    .transition(.opacity)
+            }
         }
     }
 }

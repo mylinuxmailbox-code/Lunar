@@ -65,16 +65,27 @@ public struct AddressSuggestionsDropdown: View {
     }
 }
 
-/// Zero-overhead local `NSEvent` key monitor that fires user-defined `⌥⌘ + Key` website shortcuts.
+/// Zero-overhead local `NSEvent` key monitor that fires:
+/// - User-defined `⌥⌘ + Key` website shortcuts (immune to Caps Lock / Fn / Option dead-keys)
+/// - `⌘⇧F` to toggle Focus Mode even when `WKWebView` owns keyboard focus
+/// - `Esc` to exit Focus Mode safely when requested by `onEscape`
 public struct WebsiteShortcutKeyMonitorView: NSViewRepresentable {
     let onTrigger: (String) -> Bool
+    var onToggleFocusMode: (() -> Void)? = nil
+    var onEscape: (() -> Bool)? = nil
 
-    public init(onTrigger: @escaping (String) -> Bool) {
+    public init(
+        onTrigger: @escaping (String) -> Bool,
+        onToggleFocusMode: (() -> Void)? = nil,
+        onEscape: (() -> Bool)? = nil
+    ) {
         self.onTrigger = onTrigger
+        self.onToggleFocusMode = onToggleFocusMode
+        self.onEscape = onEscape
     }
 
     public func makeCoordinator() -> Coordinator {
-        Coordinator(onTrigger: onTrigger)
+        Coordinator(onTrigger: onTrigger, onToggleFocusMode: onToggleFocusMode, onEscape: onEscape)
     }
 
     public func makeNSView(context: Context) -> NSView {
@@ -85,6 +96,8 @@ public struct WebsiteShortcutKeyMonitorView: NSViewRepresentable {
 
     public func updateNSView(_ nsView: NSView, context: Context) {
         context.coordinator.onTrigger = onTrigger
+        context.coordinator.onToggleFocusMode = onToggleFocusMode
+        context.coordinator.onEscape = onEscape
     }
 
     public static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
@@ -94,26 +107,67 @@ public struct WebsiteShortcutKeyMonitorView: NSViewRepresentable {
     @MainActor
     public final class Coordinator {
         var onTrigger: (String) -> Bool
+        var onToggleFocusMode: (() -> Void)?
+        var onEscape: (() -> Bool)?
         private var monitor: Any?
 
-        init(onTrigger: @escaping (String) -> Bool) {
+        // Reliable ANSI keyCode -> ASCII fallback so Option dead-keys never swallow shortcuts.
+        private static let keyCodeMap: [UInt16: String] = [
+            0: "a", 11: "b", 8: "c", 2: "d", 14: "e", 3: "f", 5: "g", 4: "h", 34: "i",
+            38: "j", 40: "k", 37: "l", 46: "m", 45: "n", 31: "o", 35: "p", 12: "q",
+            15: "r", 1: "s", 17: "t", 32: "u", 9: "v", 13: "w", 7: "x", 16: "y", 6: "z",
+            29: "0", 18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9"
+        ]
+
+        init(
+            onTrigger: @escaping (String) -> Bool,
+            onToggleFocusMode: (() -> Void)?,
+            onEscape: (() -> Bool)?
+        ) {
             self.onTrigger = onTrigger
+            self.onToggleFocusMode = onToggleFocusMode
+            self.onEscape = onEscape
         }
 
         func install() {
             guard monitor == nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let self else { return event }
-                let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-                // Fire strictly for Option + Command + single letter/number (no Shift/Control conflicts).
-                guard flags == [.option, .command],
-                      let chars = event.charactersIgnoringModifiers?.lowercased(),
-                      chars.count == 1,
-                      let ch = chars.first,
-                      ch.isLetter || ch.isNumber else {
+                let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+
+                // Escape key (keyCode 53) exits Focus Mode safely if no overlay is open.
+                if event.keyCode == 53 && flags.isEmpty {
+                    if let onEscape = self.onEscape, onEscape() {
+                        return nil
+                    }
                     return event
                 }
-                return self.onTrigger(String(ch)) ? nil : event
+
+                // Cmd + Shift + F toggles Focus Mode even when WKWebView has focus.
+                if flags == [.command, .shift],
+                   (event.charactersIgnoringModifiers?.lowercased() == "f" || event.keyCode == 3) {
+                    if let onToggleFocusMode = self.onToggleFocusMode {
+                        onToggleFocusMode()
+                        return nil
+                    }
+                }
+
+                // Option + Command + single letter/number fires saved website shortcut.
+                if flags == [.option, .command] {
+                    let key: String?
+                    if let chars = event.charactersIgnoringModifiers?.lowercased(),
+                       chars.count == 1,
+                       let ch = chars.first,
+                       ch.isASCII && (ch.isLetter || ch.isNumber) {
+                        key = String(ch)
+                    } else {
+                        key = Self.keyCodeMap[event.keyCode]
+                    }
+                    if let key, self.onTrigger(key) {
+                        return nil
+                    }
+                }
+                return event
             }
         }
 

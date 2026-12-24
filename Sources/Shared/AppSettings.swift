@@ -88,17 +88,25 @@ public enum OperatingMode: String, Codable, CaseIterable, Sendable {
     case performance = "Performance"
     case balanced = "Balanced"
     case eco = "Eco"
+    case lite = "Lite"
+    case litePro = "Lite Pro"
 
     public var maxResidentInactiveTabs: Int {
         switch self {
         case .performance: return 8
         case .balanced: return 4
         case .eco: return 2
+        case .lite: return 2
+        case .litePro: return 1
         }
     }
 
     public var allowsBackgroundAI: Bool {
-        self != .eco
+        self == .performance || self == .balanced
+    }
+
+    public var isLiteUI: Bool {
+        self == .lite || self == .litePro
     }
 }
 
@@ -138,6 +146,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var blockAutoplay: Bool
     public var prefetchEnabled: Bool
     public var lowBandwidthMode: Bool
+    public var downloadDirectoryPath: String?
 
     public init(
         hasCompletedOnboarding: Bool = false,
@@ -165,7 +174,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         stripTrackingParameters: Bool = true,
         blockAutoplay: Bool = false,
         prefetchEnabled: Bool = true,
-        lowBandwidthMode: Bool = false
+        lowBandwidthMode: Bool = false,
+        downloadDirectoryPath: String? = nil
     ) {
         self.hasCompletedOnboarding = hasCompletedOnboarding
         self.appearanceMode = appearanceMode
@@ -193,6 +203,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.blockAutoplay = blockAutoplay
         self.prefetchEnabled = prefetchEnabled
         self.lowBandwidthMode = lowBandwidthMode
+        self.downloadDirectoryPath = downloadDirectoryPath
     }
 
     public static let `default` = AppSettings()
@@ -203,7 +214,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     }
 
     public func effectiveMaxResidentInactiveTabs(lowPowerMode: Bool = ProcessInfo.processInfo.isLowPowerModeEnabled) -> Int {
-        if lowPowerMode || operatingMode == .eco {
+        if operatingMode == .litePro {
+            return 1
+        }
+        if lowPowerMode || operatingMode == .eco || operatingMode == .lite {
             return min(maxResidentInactiveWebViews, OperatingMode.eco.maxResidentInactiveTabs)
         }
         return max(1, min(maxResidentInactiveWebViews, operatingMode.maxResidentInactiveTabs))

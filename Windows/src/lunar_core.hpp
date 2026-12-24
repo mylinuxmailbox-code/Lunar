@@ -22,6 +22,14 @@ enum class TabLayout {
     Horizontal
 };
 
+enum class OperatingMode {
+    Performance,
+    Balanced,
+    Eco,
+    Lite,
+    LitePro
+};
+
 enum class AccountProvider {
     Google,
     AppleID,
@@ -35,8 +43,14 @@ std::string search_base_url(SearchEngine engine);
 std::string to_string(TabLayout layout);
 TabLayout tab_layout_from_string(const std::string& s);
 
+std::string to_string(OperatingMode mode);
+OperatingMode operating_mode_from_string(const std::string& s);
+std::size_t max_resident_inactive_tabs(OperatingMode mode);
+bool is_lite_ui(OperatingMode mode);
+
 std::string to_string(AccountProvider provider);
 std::string provider_sign_in_url(AccountProvider provider);
+inline constexpr const char* kChromeWebStoreURL = "https://chromewebstore.google.com/";
 
 struct AccountLink {
     AccountProvider provider{};
@@ -68,6 +82,12 @@ struct WebsiteShortcut {
     char key{}; // lowercase ASCII letter or digit; triggered via Ctrl+Alt+<Key>
 
     [[nodiscard]] std::string display_chord() const;
+};
+
+struct ExtensionEntry {
+    std::string name;
+    std::string path;
+    bool is_enabled{true};
 };
 
 struct TabEntry {
@@ -125,6 +145,18 @@ public:
     [[nodiscard]] SearchEngine search_engine() const noexcept { return search_engine_; }
     void set_search_engine(SearchEngine engine);
 
+    [[nodiscard]] OperatingMode operating_mode() const noexcept { return operating_mode_; }
+    void set_operating_mode(OperatingMode mode);
+
+    [[nodiscard]] const std::string& download_directory() const noexcept { return download_directory_; }
+    void set_download_directory(const std::string& path);
+
+    // Windows Extensions (Chrome Web Store / unpacked extension metadata)
+    [[nodiscard]] const std::vector<ExtensionEntry>& extensions() const noexcept { return extensions_; }
+    void add_extension(const std::string& name, const std::string& path);
+    bool toggle_extension(std::size_t index);
+    bool remove_extension(std::size_t index);
+
     // Multi-profile management
     Profile& create_profile(const std::string& display_name, const std::string& email = "");
     bool select_profile(std::size_t index);
@@ -170,6 +202,9 @@ private:
     std::size_t active_profile_index_{0};
     TabLayout tab_layout_{TabLayout::Vertical};
     SearchEngine search_engine_{SearchEngine::DuckDuckGo};
+    OperatingMode operating_mode_{OperatingMode::Balanced};
+    std::string download_directory_;
+    std::vector<ExtensionEntry> extensions_;
     std::filesystem::path state_file_;
     std::uint64_t next_id_{1};
 
