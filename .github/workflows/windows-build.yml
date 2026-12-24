@@ -1,0 +1,33 @@
+name: Windows Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "Windows/**"
+      - ".github/workflows/windows-build.yml"
+  pull_request:
+    paths:
+      - "Windows/**"
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: Windows
+    steps:
+      - uses: actions/checkout@v4
+      - uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: "6.0"
+      - name: Run unit tests
+        run: swift test -c release
+      - name: Build Windows executable
+        run: swift build -c release
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LunarWindows-x64
+          path: Windows/.build/release/LunarWindows.exe
