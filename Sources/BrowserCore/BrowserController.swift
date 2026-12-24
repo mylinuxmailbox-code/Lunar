@@ -378,6 +378,7 @@ public final class BrowserController: NSObject, ObservableObject {
             webExtensionController: tab?.isDisposable == true ? nil : extensionsManager.webExtensionController
         )
         wv.navigationDelegate = self
+        wv.uiDelegate = self
         let adapter = WebKitEngineAdapter(webView: wv)
         adapters[tabID] = adapter
         attachObservations(to: wv, tabID: tabID)
@@ -558,5 +559,30 @@ extension BrowserController: WKNavigationDelegate {
         let url = navigationResponse.response.url ?? URL(string: "about:blank")!
         let suggested = navigationResponse.response.suggestedFilename ?? (url.lastPathComponent.isEmpty ? "download" : url.lastPathComponent)
         downloadManager.trackDownload(download, suggestedFilename: suggested, sourceURL: url)
+    }
+}
+
+extension BrowserController: WKUIDelegate {
+    public func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        guard navigationAction.targetFrame == nil,
+              let url = navigationAction.request.url else {
+            return nil
+        }
+        if NavigationManager.isExternalAppScheme(url) {
+            NSWorkspace.shared.open(url)
+            return nil
+        }
+        guard NavigationManager.isAllowedScheme(url) else {
+            return nil
+        }
+        let sourceID = tabID(for: webView)
+        let isStealth = sourceID.flatMap { id in tabManager.tabs.first(where: { $0.id == id })?.isDisposable } ?? false
+        _ = openNewTab(urlString: url.absoluteString, isDisposable: isStealth)
+        return nil
     }
 }

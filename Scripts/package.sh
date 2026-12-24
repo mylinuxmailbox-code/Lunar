@@ -3,7 +3,7 @@ set -euo pipefail
 
 APP_NAME="Lunar"
 BUNDLE_ID="com.lunar.browser"
-VERSION="1.12"
+VERSION="1.12.1"
 BUILD_NUMBER="1"
 MIN_MACOS="26.0"
 
