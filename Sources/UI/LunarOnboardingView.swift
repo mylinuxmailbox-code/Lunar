@@ -4,7 +4,7 @@ import SwiftUI
 
 @MainActor
 public final class LunarOnboardingState: ObservableObject {
-    public static let totalSteps = 5
+    public static let totalSteps = 6
     @Published public var step: Int = 0
     public init() {}
 }
@@ -65,9 +65,10 @@ public struct LunarOnboardingView: View {
                 VStack(spacing: 24) {
                     switch state.step {
                     case 0: welcomeStep
-                    case 1: searchStep
-                    case 2: appearanceStep
-                    case 3: privacyModeStep
+                    case 1: tabLayoutStep
+                    case 2: searchStep
+                    case 3: appearanceStep
+                    case 4: privacyModeStep
                     default: doneStep
                     }
                 }
@@ -149,6 +150,51 @@ public struct LunarOnboardingView: View {
                 .font(.system(size: 14))
                 .foregroundStyle(Color.primary.opacity(0.60))
                 .multilineTextAlignment(.center)
+        }
+    }
+
+    private var tabLayoutStep: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Tab layout")
+                .font(.system(size: 22, weight: .semibold))
+                .tracking(-0.4)
+            Text("Switch anytime in Settings → Look.")
+                .font(.system(size: 12.5))
+                .foregroundStyle(Color.primary.opacity(0.55))
+
+            HStack(spacing: 12) {
+                ForEach(TabLayoutMode.allCases, id: \.self) { mode in
+                    let selected = browserController.settings.tabLayout == mode
+                    Button {
+                        withAnimation(motion) {
+                            var updated = browserController.settings
+                            updated.tabLayout = mode
+                            browserController.settings = updated
+                        }
+                    } label: {
+                        VStack(spacing: 10) {
+                            Image(systemName: mode == .vertical ? "sidebar.left" : "rectangle.topthird.inset.filled")
+                                .font(.system(size: 24, weight: .medium))
+                                .symbolRenderingMode(.hierarchical)
+                                .foregroundStyle(Color.primary.opacity(selected ? 0.94 : 0.55))
+                            Text(mode.rawValue)
+                                .font(.system(size: 13.5, weight: selected ? .semibold : .regular))
+                                .foregroundStyle(Color.primary.opacity(selected ? 0.96 : 0.65))
+                            Text(mode == .vertical ? "Floating sidebar" : "Top tab strip")
+                                .font(.system(size: 11))
+                                .foregroundStyle(Color.primary.opacity(0.48))
+                        }
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 18)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(Color.primary.opacity(selected ? 0.11 : 0.04))
+                        )
+                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
         }
     }
 
@@ -244,7 +290,7 @@ public struct LunarOnboardingView: View {
             Text("You're all set.")
                 .font(.system(size: 30, weight: .semibold))
                 .tracking(-0.6)
-            Text("Search engine: \(browserController.settings.searchEngine.rawValue) · Mode: \(browserController.settings.operatingMode.rawValue)")
+            Text("Tabs: \(browserController.settings.tabLayout.rawValue) · Search: \(browserController.settings.searchEngine.rawValue) · Mode: \(browserController.settings.operatingMode.rawValue)")
                 .font(.system(size: 12.5))
                 .foregroundStyle(Color.primary.opacity(0.55))
         }

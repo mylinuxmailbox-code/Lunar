@@ -54,6 +54,12 @@ public final class WebKitEngineAdapter: BrowserEngineAdapter {
 
     public func tearDown() {
         webView.stopLoading()
+        webView.pauseAllMediaPlayback(completionHandler: nil)
+        webView.closeAllMediaPresentations(completionHandler: nil)
+        webView.setAllMediaPlaybackSuspended(true, completionHandler: nil)
         webView.navigationDelegate = nil
+        webView.uiDelegate = nil
+        webView.loadHTMLString("", baseURL: nil)
+        webView.removeFromSuperview()
     }
 }

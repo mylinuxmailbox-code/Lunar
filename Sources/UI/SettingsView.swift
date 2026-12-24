@@ -609,10 +609,17 @@ public struct LunarSettingsView: View {
                 .font(.system(size: 12.5))
             Toggle("Low-bandwidth mode", isOn: $browserController.settings.lowBandwidthMode)
                 .font(.system(size: 12.5))
-            pillButton("Run Onboarding Again") {
-                uiState.showSettings = false
-                uiState.onboardingState.step = 0
-                uiState.showOnboarding = true
+            HStack(spacing: 8) {
+                pillButton("Set as Default Browser") {
+                    let appURL = Bundle.main.bundleURL
+                    NSWorkspace.shared.setDefaultApplication(at: appURL, toOpenURLsWithScheme: "https") { _ in }
+                    NSWorkspace.shared.setDefaultApplication(at: appURL, toOpenURLsWithScheme: "http") { _ in }
+                }
+                pillButton("Run Onboarding Again") {
+                    uiState.showSettings = false
+                    uiState.onboardingState.step = 0
+                    uiState.showOnboarding = true
+                }
             }
             .padding(.top, 4)
         }
@@ -769,6 +776,26 @@ public struct LunarSettingsView: View {
                     set: { browserController.setAppearanceMode($0) }
                 )) {
                     ForEach(AppearanceMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 240)
+            }
+            settingsRow("Tab Layout") {
+                Picker("", selection: Binding(
+                    get: { browserController.settings.tabLayout },
+                    set: { mode in
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
+                            var updated = browserController.settings
+                            updated.tabLayout = mode
+                            browserController.settings = updated
+                            if mode == .vertical {
+                                uiState.showSidebar = true
+                            }
+                        }
+                    }
+                )) {
+                    ForEach(TabLayoutMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()

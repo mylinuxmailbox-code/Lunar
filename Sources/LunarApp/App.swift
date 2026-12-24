@@ -7,15 +7,19 @@ struct LunarApp: App {
     @NSApplicationDelegateAdaptor(LunarAppDelegate.self) private var appDelegate
 
     var body: some Scene {
-        WindowGroup("Lunar") {
+        Window("Lunar", id: "main") {
             LunarBrowserView(
                 browserController: appDelegate.browserController,
                 uiState: appDelegate.uiState
             )
             .frame(minWidth: 920, minHeight: 620)
+            .onOpenURL { url in
+                appDelegate.openExternalURL(url)
+            }
         }
         .windowStyle(.hiddenTitleBar)
         .defaultSize(width: 1320, height: 840)
+        .handlesExternalEvents(matching: ["*"])
         .commands {
             CommandGroup(after: .newItem) {
                 Button("New Tab") {

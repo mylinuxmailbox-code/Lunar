@@ -98,6 +98,14 @@ public struct LunarBrowserView: View {
                     )
                     .frame(height: 52)
                     .transition(.move(edge: .top).combined(with: .opacity))
+
+                    if browserController.settings.tabLayout == .horizontal {
+                        HorizontalTabBar(
+                            browserController: browserController,
+                            uiState: uiState
+                        )
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                    }
                 }
 
                 // Side-by-side layout: opening the sidebar compresses the webpage cleanly.
@@ -280,6 +288,7 @@ public struct LunarBrowserView: View {
             }
             if uiState.showOnboarding {
                 LunarOnboardingView(browserController: browserController, state: uiState.onboardingState) {
+                    browserController.ensureInitialTabIfNeeded()
                     withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
                         uiState.showOnboarding = false
                     }

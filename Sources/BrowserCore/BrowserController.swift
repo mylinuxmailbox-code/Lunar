@@ -51,6 +51,7 @@ public final class BrowserController: NSObject, ObservableObject {
 
     private var adapters: [UUID: WebKitEngineAdapter] = [:]
     private var observations: [UUID: [NSKeyValueObservation]] = [:]
+    private var tabErrors: [UUID: String] = [:]
     /// Isolated non-persistent store shared only among active Stealth tabs; cleared when last closes.
     private var stealthDataStore: WKWebsiteDataStore?
 
@@ -143,6 +144,7 @@ public final class BrowserController: NSObject, ObservableObject {
             omniboxText = ""
             canGoBack = false
             canGoForward = false
+            lastNavigationError = nil
         } else if let rawURL = NavigationManager.resolveURL(from: initialURL, searchBaseURL: settings.defaultSearchEngineURL) {
             let cleanURL = privacyEngine.sanitizeURLIfNeeded(rawURL, enabled: settings.stripTrackingParameters)
             dispatchLoad(cleanURL, on: adapter, tabID: tab.id)
@@ -171,6 +173,7 @@ public final class BrowserController: NSObject, ObservableObject {
 
     public func closeTab(id: UUID) {
         observations.removeValue(forKey: id)
+        tabErrors.removeValue(forKey: id)
         if let adapter = adapters.removeValue(forKey: id) {
             adapter.tearDown()
         }
@@ -208,7 +211,10 @@ public final class BrowserController: NSObject, ObservableObject {
     }
 
     private func dispatchLoad(_ url: URL, on adapter: WebKitEngineAdapter, tabID: UUID) {
-        lastNavigationError = nil
+        tabErrors.removeValue(forKey: tabID)
+        if tabManager.activeTabID == tabID {
+            lastNavigationError = nil
+        }
         navigationRequestCount += 1
         networkEngine.recordNavigation(to: url)
         timingRecorder.markNavigationStart(tabID: tabID, urlString: url.absoluteString)
@@ -435,6 +441,11 @@ public final class BrowserController: NSObject, ObservableObject {
     }
 
     private func syncActiveState() {
+        guard let activeID = tabManager.activeTabID else {
+            lastNavigationError = nil
+            return
+        }
+        lastNavigationError = tabErrors[activeID]
         guard let adapter = activeAdapter else { return }
         canGoBack = adapter.canGoBack
         canGoForward = adapter.canGoForward
@@ -474,6 +485,8 @@ extension BrowserController: WKNavigationDelegate {
 
     public func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         if let id = tabID(for: webView) {
+            tabErrors.removeValue(forKey: id)
+            if webView === activeWebView { lastNavigationError = nil }
             timingRecorder.markResponseCommitted(tabID: id)
         }
     }
@@ -527,6 +540,7 @@ extension BrowserController: WKNavigationDelegate {
         }
         if let id = tabID(for: webView) {
             tabManager.updateTab(id: id, isLoading: false)
+            tabErrors[id] = nsError.localizedDescription
         }
         if webView === activeWebView {
             lastNavigationError = nsError.localizedDescription
