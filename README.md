@@ -5,7 +5,7 @@ A quiet, ultra-lightweight native macOS browser built for Apple Silicon with **S
 Zero Electron. Zero Chromium. Zero third-party runtime dependencies. Zero AI bloat.
 
 - **App bundle (macOS):** `4.2 MB` total (`3.0 MB` native `arm64` binary)
-- **Windows binary (C++20, experimental / untested):** `130 KB` native `x64` Win32 `.exe` (`Windows/`)
+- **Windows binary (C++20, experimental / untested):** `134 KB` native `x64` Win32 `.exe` (`Windows/`)
 - **Measured base process footprint (macOS):** `70 MB` (`0.0%` idle CPU) in a same-Mac snapshot check
 - **Live website:** https://lunar-browser.lunarmac.workers.dev
 - **Design language:** Native macOS 26+ **Liquid Glass** & **San Francisco Pro**
@@ -42,9 +42,9 @@ xattr -cr /Applications/Lunar.app && open /Applications/Lunar.app
 ### Option 3 — Windows (C++20 · Experimental / Untested)
 
 > [!NOTE]
-> **Untested Build:** `LunarWindows.exe` (`130 KB`) compiled cleanly on GitHub Actions (`windows-latest` MSVC + CTest passing), **but has not been runtime-tested on Windows hardware yet**. Please test and open an issue if you hit bugs.
+> **Untested Build:** `LunarWindows.exe` (`134 KB`) compiled cleanly on GitHub Actions (`windows-latest` MSVC + CTest passing), **but has not been runtime-tested on Windows hardware yet**. Please test and open an issue if you hit bugs.
 
-Download `LunarWindows.exe` from the [v1.12.1 Release](https://github.com/mylinuxmailbox-code/Lunar/releases/tag/v1.12.1), or build locally:
+Download `LunarWindows.exe` from the [v1.2 Release](https://github.com/mylinuxmailbox-code/Lunar/releases/tag/v1.2), or build locally:
 
 ```powershell
 cd Windows
