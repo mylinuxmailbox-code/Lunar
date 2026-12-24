@@ -1,4 +1,4 @@
-name: Windows Build
+name: Windows Build (C++20)
 
 on:
   push:
@@ -13,23 +13,20 @@ on:
 
 jobs:
   build-windows:
-    runs-on: windows-2022
+    runs-on: windows-latest
     defaults:
       run:
         working-directory: Windows
     steps:
       - uses: actions/checkout@v4
-      - name: Setup Swift for Windows
-        uses: compnerd/gha-setup-swift@main
-        with:
-          branch: swift-6.1-release
-          tag: 6.1-RELEASE
+      - name: Configure CMake
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Build Release
+        run: cmake --build build --config Release
       - name: Run unit tests
-        run: swift test -c release
-      - name: Build Windows executable
-        run: swift build -c release
+        run: ctest --test-dir build -C Release --output-on-failure
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: LunarWindows-x64
-          path: Windows/.build/release/LunarWindows.exe
+          path: Windows/build/Release/LunarWindows.exe

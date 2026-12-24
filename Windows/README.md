@@ -1,29 +1,35 @@
-# Lunar for Windows (Swift-on-Windows Core + Win32 Host)
+# Lunar for Windows (C++20 + CMake + Win32)
 
-Lightweight cross-platform Swift port of **Lunar** with **zero Metal**, **zero WebKit**, and **zero SwiftUI** dependencies.
+Zero-dependency **C++20** port of **Lunar** for Windows 10/11 (no Metal, no WebKit, no Swift-on-Windows toolchain).
 
-## What's Included Now
-- **`LunarWindowsCore`** (100% pure `Foundation`):
-  - Search engine & URL resolver (`DuckDuckGo`, `Google`, `Bing`, `Brave Search`, `Ecosia`)
-  - Tracking-parameter stripping (`utm_*`, `fbclid`, `gclid`, etc.)
-  - Multi-profile persistence (`%APPDATA%\Lunar\profiles.json`) with **Google**, **Apple ID**, and **Proton Mail** links
-  - History (capped at `500`, skipped in Stealth Mode)
+## What's Included
+- **`lunar_core` (static library):**
+  - Search engines (`DuckDuckGo`, `Google`, `Bing`, `Brave Search`, `Ecosia`)
+  - URL resolver & tracking-parameter stripper (`utm_*`, `fbclid`, `gclid`, etc.)
+  - Multiple isolated profiles (`%APPDATA%\Lunar\state.txt`) with **Google**, **Apple ID**, and **Proton Mail** account links
+  - History (capped at `500`, strictly skipped in Stealth Mode)
   - Named Bookmark Lists (separate from history) & Starred Websites
   - Custom `Ctrl+Alt+<Key>` website shortcuts
+  - Ranked omnibox suggestions across History, Starred, and Bookmark Lists
   - Vertical / Horizontal tab layout preference
-- **`LunarWindowsApp`** (`WinSDK` Win32 host shell):
-  - Native Windows window creation & automatic Microsoft Edge **WebView2** runtime detection.
-- **GitHub Actions CI**: `.github/workflows/windows-build.yml` compiles & tests on `windows-latest`.
-
-## Next Step (WebView2 Engine Embedding)
-To embed full web rendering inside the Win32 window on Windows 11, wire `ICoreWebView2Controller` from the Microsoft Edge WebView2 SDK into `Sources/LunarWindowsApp/main.swift`.
+- **`LunarWindows.exe` (Win32 shell):**
+  - Native Windows window with toolbar (`<`, `>`, `R`, Address Bar with `Ctrl+L` select-all, `*` Star, `Go`), Windows 11 dark titlebar attribute (`DwmSetWindowAttribute`), Edge **WebView2** runtime detection, and `Ctrl+Alt+<Key>` shortcut dispatch.
+- **`lunar_core_tests` (CTest):** Full unit test coverage compiled & verified on both macOS Clang and Windows MSVC.
 
 ## Build on Windows 11
-Requirements: Swift 6 toolchain for Windows + Visual Studio Build Tools (C++ desktop workload) + Microsoft Edge WebView2 Runtime.
-
 ```powershell
 cd Windows
-swift test -c release
-swift build -c release
-.\.build\release\LunarWindows.exe
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+.\build\Release\LunarWindows.exe
+```
+
+## Build & Test Core on macOS / Linux
+```bash
+cd Windows
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
+./build/LunarWindows
 ```
