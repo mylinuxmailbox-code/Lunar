@@ -1,4 +1,4 @@
-# Lunar for Windows (C++20 + CMake + Win32)
+# Lunar for Windows (C++20 + CMake + Win32)(DEPRECATED!! WILL NOT GET UPDATED ANYMORE)
 
 Zero-dependency **C++20** port of **Lunar** for Windows 10/11 (no Metal, no WebKit, no Swift-on-Windows toolchain).
 
