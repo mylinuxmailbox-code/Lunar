@@ -1,0 +1,9 @@
+[package]
+name = "lunar-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Zero-dependency Rust core for Lunar Linux (profiles, tabs, workspaces, ad blocker, bookmarks, shortcuts, extensions, updater)"
+
+# Intentionally zero external dependencies for minimal binary size, fast compile, and low RAM.
+[dependencies]

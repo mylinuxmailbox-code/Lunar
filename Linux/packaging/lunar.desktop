@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lunar
+GenericName=Web Browser
+Comment=Ultra-lightweight native Linux browser written in Rust
+Exec=lunar-linux %u
+Icon=lunar
+Terminal=false
+Categories=Network;WebBrowser;
+MimeType=text/html;text/xml;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupWMClass=org.lunar.browser

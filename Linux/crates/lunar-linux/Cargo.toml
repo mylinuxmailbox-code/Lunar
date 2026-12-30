@@ -1,0 +1,19 @@
+[package]
+name = "lunar-linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lunar — ultra-lightweight native Linux browser in Rust (GTK4 + WebKitGTK 6.0 + WGPU/WGSL Liquid Glass)"
+
+[dependencies]
+lunar-core = { path = "../lunar-core" }
+lunar-gpu = { path = "../lunar-gpu" }
+
+# Native Linux GTK4 + WebKitGTK 6.0 UI enabled with `--features gtk-ui` on Linux.
+gtk4 = { version = "0.9", optional = true }
+webkit6 = { version = "0.4", optional = true }
+
+[features]
+default = []
+gtk-ui = ["dep:gtk4", "dep:webkit6"]
+gpu-shaders = ["lunar-gpu/wgpu-runtime"]

@@ -1,0 +1,100 @@
+name: Build Lunar Linux (Rust x86_64 & aarch64)
+
+on:
+  push:
+    tags:
+      - 'linux-v*'
+    paths:
+      - 'Linux/**'
+      - '.github/workflows/build-linux.yml'
+  pull_request:
+    paths:
+      - 'Linux/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+            appimagetool_arch: x86_64
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            appimagetool_arch: aarch64
+
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install GTK4, WebKitGTK 6.0 & packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-4-dev \
+            libwebkitgtk-6.0-dev \
+            pkg-config \
+            rpm \
+            dpkg-dev \
+            file \
+            libfuse2t64 || true
+
+      - name: Install Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Download appimagetool (${{ matrix.appimagetool_arch }})
+        run: |
+          curl -fsSL "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.appimagetool_arch }}.AppImage" -o /tmp/appimagetool
+          chmod +x /tmp/appimagetool
+          sudo mv /tmp/appimagetool /usr/local/bin/appimagetool
+
+      - name: Run Rust workspace tests
+        working-directory: Linux
+        run: cargo test --workspace
+
+      - name: Build native Lunar Linux release binary (${{ matrix.arch }})
+        working-directory: Linux
+        run: cargo build --release --package lunar-linux --features gtk-ui
+
+      - name: Package .deb, .rpm, and .AppImage
+        working-directory: Linux
+        run: |
+          chmod +x packaging/build-packages.sh
+          ./packaging/build-packages.sh 1.2.0 ${{ matrix.arch }} target/release/lunar-linux dist
+
+      - name: Upload Linux packages (${{ matrix.arch }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: lunar-linux-${{ matrix.arch }}
+          path: Linux/dist/*
+
+  publish-linux-release:
+    needs: build-linux
+    if: startsWith(github.ref, 'refs/tags/linux-v')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download all Linux artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Create or update GitHub Release with .deb, .rpm & .AppImage
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-assets/* --clobber
+          else
+            gh release create "${TAG}" release-assets/* \
+              --title "Lunar for Linux ${TAG}" \
+              --notes "Native Rust + WGPU/WGSL + WebKitGTK 6.0 builds for Linux (\`x86_64\` and \`aarch64\`): \`.deb\`, \`.rpm\`, and \`.AppImage\`."
+          fi

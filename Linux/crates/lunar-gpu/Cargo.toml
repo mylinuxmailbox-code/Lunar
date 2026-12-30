@@ -1,0 +1,14 @@
+[package]
+name = "lunar-gpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "WGPU + WGSL Liquid Glass optical shader & CAS video compute kernels for Lunar Linux"
+
+[dependencies]
+# WGPU is optional so headless/low-RAM builds and offline CI tests compile with zero crate downloads.
+wgpu = { version = "24", optional = true }
+
+[features]
+default = []
+wgpu-runtime = ["dep:wgpu"]

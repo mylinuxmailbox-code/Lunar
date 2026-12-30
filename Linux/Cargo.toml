@@ -1,0 +1,20 @@
+[workspace]
+members = [
+    "crates/lunar-core",
+    "crates/lunar-gpu",
+    "crates/lunar-linux",
+]
+resolver = "2"
+
+[workspace.package]
+version = "1.2.0"
+edition = "2021"
+license = "Apache-2.0"
+
+# Ultra-low RAM & tiny binary release profile for Linux
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
