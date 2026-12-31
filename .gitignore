@@ -6,3 +6,8 @@ Lunar.app/
 *.dmg
 Linux/target/
 Linux/dist/
+Android/rust-jni/target/
+Android/.gradle/
+Android/build/
+Android/app/build/
+Android/app/src/main/jniLibs/

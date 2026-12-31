@@ -1,0 +1,21 @@
+[package]
+name = "lunar-android-jni"
+version = "1.2.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "JNI bridge exposing zero-dependency lunar-core to Lunar for Android (Kotlin + Jetpack Compose)"
+
+[lib]
+name = "lunar_android"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+lunar-core = { path = "../../Linux/crates/lunar-core" }
+jni = "0.21"
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

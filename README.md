@@ -1,17 +1,20 @@
 # Lunar.
 
-A quiet, ultra-lightweight native browser for **macOS** (**Swift 6 + SwiftUI + Liquid Glass + WebKit + Metal**) and **Linux** (**Rust + WGPU/WGSL + GTK4 + WebKitGTK 6.0**).
+A quiet, ultra-lightweight native browser for **macOS** (**Swift 6 + SwiftUI + Liquid Glass + WebKit + Metal**), **Linux** (**Rust + WGPU/WGSL + GTK4 + WebKitGTK 6.0**), and **Android** (**Kotlin + Jetpack Compose + Rust JNI + AGSL**).
 
 Zero Electron. Zero Chromium. Zero AI bloat.
 
 > [!IMPORTANT]
-> **Lunar for Linux (Rust) is here!** Native **`x86_64`** and **`aarch64`** builds (`.deb`, `.rpm`, `.AppImage`, and Cargo source build) are now live in [linux-v1.2.0](https://github.com/mylinuxmailbox-code/Lunar/releases/tag/linux-v1.2.0) and on the [website](https://lunar-browser.lunarmac.workers.dev/#linux).
+> **Lunar for Linux (Rust)** is live (`x86_64` & `aarch64` `.deb`, `.rpm`, `.AppImage`) in [linux-v1.2.0](https://github.com/mylinuxmailbox-code/Lunar/releases/tag/linux-v1.2.0).
 >
-> **Windows is dead & deprecated:** The experimental C++20 Windows port (`Windows/`) works as archived, is permanently deprecated, and **will never receive updates again**. Active development is strictly **macOS** and **Linux**.
+> **Lunar for Android (Kotlin + Rust JNI + AGSL · Untested)** is now here! Native `arm64-v8a` & `x86_64` APK builds automatically in [android-v1.2.0](https://github.com/mylinuxmailbox-code/Lunar/releases/tag/android-v1.2.0) — ready for device / BrowserStack testing.
+>
+> **Windows is dead & deprecated:** The archived C++20 Windows port (`Windows/`) works as-is, is permanently deprecated, and **will never receive updates again**. Active development is strictly **macOS**, **Linux**, and **Android**.
 
 - **Website:** https://lunar-browser.lunarmac.workers.dev
 - **macOS bundle:** `4.2 MB` total (`3.0 MB` `arm64` binary, `~70 MB` base footprint snapshot, `0.0%` idle CPU)
 - **Linux Rust core:** `312 KB` stripped LTO binary (`opt-level="z"`, `0` external deps in `lunar-core`), native WebKitGTK 6.0 + WGPU/WGSL Liquid Glass shaders
+- **Android (Untested):** Kotlin + Jetpack Compose + shared Rust `lunar-core` JNI (`378 KB` stripped lib) + Android 13+ AGSL Liquid Glass `RuntimeShader`
 - **License:** Apache 2.0
 
 ---
@@ -50,6 +53,16 @@ Download `Lunar.dmg` from [Releases](https://github.com/mylinuxmailbox-code/Luna
 ```bash
 xattr -cr /Applications/Lunar.app && open /Applications/Lunar.app
 ```
+
+---
+
+## Install Lunar on Android (Kotlin + Rust JNI + AGSL · Untested)
+
+> [!NOTE]
+> **Untested Preview:** Compiled on GitHub Actions (`arm64-v8a` + `x86_64`, `minSdk 29`, AGSL Liquid Glass shader on Android 13+ / API 33+), not yet tested on physical hardware. Ready for sideloading or BrowserStack testing.
+
+- **Direct APK:** [Lunar-Android-1.2.0.apk](https://github.com/mylinuxmailbox-code/Lunar/releases/download/android-v1.2.0/Lunar-Android-1.2.0.apk) ([android-v1.2.0 Release](https://github.com/mylinuxmailbox-code/Lunar/releases/tag/android-v1.2.0))
+- **Build from source:** See [Android/README.md](Android/README.md) (`./build-rust-jni.sh` + `gradle assembleDebug`).
 
 ---
 

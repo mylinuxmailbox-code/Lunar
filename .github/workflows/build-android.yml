@@ -1,0 +1,86 @@
+name: Build Lunar Android (Kotlin + Rust JNI + AGSL)
+
+on:
+  push:
+    tags:
+      - 'android-v*'
+    paths:
+      - 'Android/**'
+      - 'Linux/crates/lunar-core/**'
+      - '.github/workflows/build-android.yml'
+  pull_request:
+    paths:
+      - 'Android/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Rust with Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked
+
+      - name: Run Rust JNI crate tests
+        working-directory: Android/rust-jni
+        run: cargo test
+
+      - name: Build Rust JNI libraries (arm64-v8a & x86_64)
+        working-directory: Android
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_LATEST_HOME }}
+        run: |
+          chmod +x build-rust-jni.sh
+          ./build-rust-jni.sh
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Assemble Lunar Android APK
+        working-directory: Android
+        run: |
+          gradle assembleDebug
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Lunar-Android-1.2.0.apk
+          ls -lh dist/Lunar-Android-1.2.0.apk
+
+      - name: Upload Lunar Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: lunar-android-apk
+          path: Android/dist/Lunar-Android-1.2.0.apk
+
+      - name: Publish GitHub Release on android-v* tag
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          NOTES="Native **Kotlin + Jetpack Compose + Rust JNI (\`lunar-core\`) + AGSL Liquid Glass** APK for Android 10+ (API 29+, AGSL shader on Android 13+ / API 33+, \`arm64-v8a\` & \`x86_64\`).
+
+> **Untested preview build:** Compiled cleanly on GitHub Actions; ready for real-device / BrowserStack testing. Please open an issue if you hit bugs."
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" Android/dist/Lunar-Android-1.2.0.apk --clobber
+          else
+            gh release create "${TAG}" Android/dist/Lunar-Android-1.2.0.apk \
+              --title "Lunar for Android ${TAG} (Untested)" \
+              --notes "${NOTES}"
+          fi
