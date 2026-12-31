@@ -4,13 +4,8 @@ on:
   push:
     tags:
       - 'android-v*'
-    paths:
-      - 'Android/**'
-      - 'Linux/crates/lunar-core/**'
-      - '.github/workflows/build-android.yml'
-  pull_request:
-    paths:
-      - 'Android/**'
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -74,13 +69,15 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF_NAME}"
-          NOTES="Native **Kotlin + Jetpack Compose + Rust JNI (\`lunar-core\`) + AGSL Liquid Glass** APK for Android 10+ (API 29+, AGSL shader on Android 13+ / API 33+, \`arm64-v8a\` & \`x86_64\`).
+          cat <<'EOF' > /tmp/android-notes.md
+          Native **Kotlin + Jetpack Compose + Rust JNI (`lunar-core`) + AGSL Liquid Glass** APK for Android 10+ (API 29+, AGSL shader on Android 13+ / API 33+, `arm64-v8a` & `x86_64`).
 
-> **Untested preview build:** Compiled cleanly on GitHub Actions; ready for real-device / BrowserStack testing. Please open an issue if you hit bugs."
+          > **Untested preview build:** Compiled cleanly on GitHub Actions; ready for real-device / BrowserStack testing. Please open an issue if you hit bugs.
+          EOF
           if gh release view "${TAG}" >/dev/null 2>&1; then
             gh release upload "${TAG}" Android/dist/Lunar-Android-1.2.0.apk --clobber
           else
             gh release create "${TAG}" Android/dist/Lunar-Android-1.2.0.apk \
               --title "Lunar for Android ${TAG} (Untested)" \
-              --notes "${NOTES}"
+              --notes-file /tmp/android-notes.md
           fi
