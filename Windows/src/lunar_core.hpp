@@ -86,15 +86,56 @@ struct WebsiteShortcut {
 
 struct ExtensionEntry {
     std::string name;
+    std::string version;
     std::string path;
     bool is_enabled{true};
+    bool is_pinned{false};
+    std::vector<std::string> unsupported_permissions;
+};
+
+struct ExtensionValidation {
+    bool ok{false};
+    std::string name;
+    std::string version;
+    std::vector<std::string> unsupported_permissions;
+    std::string error;
 };
 
 struct TabEntry {
     std::string id;
-    std::string title;
-    std::string url;
+    std::string title{"New Tab"};
+    std::string url{"about:newtab"};
+    std::string workspace{"Main"};
     bool is_stealth{false};
+    bool is_pinned{false};
+    std::optional<std::string> navigation_error;
+};
+
+class TabSession {
+public:
+    TabEntry& open_tab(const std::string& url = "about:newtab", bool is_stealth = false);
+    bool close_tab(const std::string& id);
+    bool select_tab(const std::string& id);
+    void set_error(const std::string& id, const std::string& message);
+    void clear_error(const std::string& id);
+
+    [[nodiscard]] const std::vector<TabEntry>& tabs() const noexcept { return tabs_; }
+    [[nodiscard]] const std::string& active_tab_id() const noexcept { return active_tab_id_; }
+    [[nodiscard]] const TabEntry* active_tab() const;
+    [[nodiscard]] TabEntry* find_tab(const std::string& id);
+
+    [[nodiscard]] const std::vector<std::string>& workspaces() const noexcept { return workspaces_; }
+    [[nodiscard]] const std::string& active_workspace() const noexcept { return active_workspace_; }
+    bool create_workspace(const std::string& name);
+    bool select_workspace(const std::string& name);
+    bool delete_workspace(const std::string& name);
+
+private:
+    std::vector<TabEntry> tabs_;
+    std::string active_tab_id_;
+    std::vector<std::string> workspaces_{"Main", "Work", "Dev"};
+    std::string active_workspace_{"Main"};
+    std::uint64_t next_tab_id_{1};
 };
 
 struct Profile {
@@ -127,6 +168,29 @@ std::optional<std::string> extract_search_query(const std::string& url);
 std::string extract_host(const std::string& url);
 } // namespace url_utils
 
+namespace ad_blocker {
+const std::vector<std::string>& blocked_domains();
+const std::vector<std::string>& cosmetic_selectors();
+std::string cosmetic_css();
+bool is_blocked_url(const std::string& url);
+} // namespace ad_blocker
+
+namespace extensions {
+const std::vector<std::string>& supported_permissions();
+ExtensionValidation validate_extension_dir(const std::filesystem::path& dir);
+} // namespace extensions
+
+namespace updater {
+inline constexpr const char* kRepoURL = "https://github.com/mylinuxmailbox-code/Lunar.git";
+inline constexpr const char* kLatestReleaseAPI = "https://api.github.com/repos/mylinuxmailbox-code/Lunar/releases/latest";
+
+std::vector<int> normalize_version(const std::string& raw);
+bool is_newer_version(const std::string& remote, const std::string& local);
+std::vector<std::string> missing_dependencies();
+std::string missing_dependency_message(const std::vector<std::string>& missing);
+std::string source_update_script(const std::string& tag, const std::string& target_exe_path);
+} // namespace updater
+
 class LunarStore {
 public:
     static constexpr std::size_t kMaxHistoryEntries = 500;
@@ -151,10 +215,15 @@ public:
     [[nodiscard]] const std::string& download_directory() const noexcept { return download_directory_; }
     void set_download_directory(const std::string& path);
 
-    // Windows Extensions (Chrome Web Store / unpacked extension metadata)
+    // Windows Extensions (Chrome Web Store / unpacked extension metadata + pinning)
     [[nodiscard]] const std::vector<ExtensionEntry>& extensions() const noexcept { return extensions_; }
-    void add_extension(const std::string& name, const std::string& path);
+    [[nodiscard]] std::vector<ExtensionEntry> pinned_extensions() const;
+    void add_extension(const std::string& name, const std::string& path,
+                       const std::string& version = "", bool is_pinned = false,
+                       const std::vector<std::string>& unsupported_permissions = {});
+    bool add_validated_extension(const std::filesystem::path& dir, std::string& status_out);
     bool toggle_extension(std::size_t index);
+    bool set_extension_pinned(std::size_t index, bool pinned);
     bool remove_extension(std::size_t index);
 
     // Multi-profile management

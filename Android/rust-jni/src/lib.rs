@@ -29,12 +29,23 @@ fn make_jstring(env: &mut JNIEnv, text: &str) -> jstring {
         .unwrap_or(std::ptr::null_mut())
 }
 
-/// Serializes simple string rows using `\n` and `\t` (zero JSON library bloat on Android).
+fn sanitize_tsv_cell(s: &str) -> String {
+    s.replace(['\t', '\n', '\r'], " ")
+}
+
+/// Serializes simple string rows using `\n` and `\t` (sanitized so titles/URLs never corrupt rows).
 pub fn format_suggestions_tsv(store: &LunarStore, query: &str, limit: usize) -> String {
     store
         .address_suggestions(query, limit)
         .into_iter()
-        .map(|s| format!("{}\t{}\t{}", s.title, s.url, s.subtitle))
+        .map(|s| {
+            format!(
+                "{}\t{}\t{}",
+                sanitize_tsv_cell(&s.title),
+                sanitize_tsv_cell(&s.url),
+                sanitize_tsv_cell(&s.subtitle)
+            )
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -44,7 +55,14 @@ pub fn format_history_tsv(store: &LunarStore) -> String {
         .active_profile()
         .history
         .iter()
-        .map(|h| format!("{}\t{}\t{}", h.title, h.url, h.visit_count))
+        .map(|h| {
+            format!(
+                "{}\t{}\t{}",
+                sanitize_tsv_cell(&h.title),
+                sanitize_tsv_cell(&h.url),
+                h.visit_count
+            )
+        })
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -53,7 +71,7 @@ pub fn format_starred_tsv(store: &LunarStore) -> String {
     store
         .starred_websites()
         .into_iter()
-        .map(|b| format!("{}\t{}", b.title, b.url))
+        .map(|b| format!("{}\t{}", sanitize_tsv_cell(&b.title), sanitize_tsv_cell(&b.url)))
         .collect::<Vec<_>>()
         .join("\n")
 }

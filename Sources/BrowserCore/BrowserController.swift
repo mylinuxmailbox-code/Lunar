@@ -34,6 +34,7 @@ public final class BrowserController: NSObject, ObservableObject {
     public let quickActionsStore: QuickActionsStore
     public let profileManager: LunarProfileManager
     public let extensionsManager: LunarExtensionsManager
+    public let updater: LunarUpdater
 
     /// Memorable short phrases shown on Stealth Mode start screens instead of "Lunar."
     public static let stealthPhrases: [String] = [
@@ -52,6 +53,7 @@ public final class BrowserController: NSObject, ObservableObject {
     private var adapters: [UUID: WebKitEngineAdapter] = [:]
     private var observations: [UUID: [NSKeyValueObservation]] = [:]
     private var tabErrors: [UUID: String] = [:]
+    private var crashCountByTab: [UUID: Int] = [:]
     /// Isolated non-persistent store shared only among active Stealth tabs; cleared when last closes.
     private var stealthDataStore: WKWebsiteDataStore?
 
@@ -90,8 +92,22 @@ public final class BrowserController: NSObject, ObservableObject {
         self.quickActionsStore = QuickActionsStore()
         self.profileManager = profileManager
         self.extensionsManager = extensionsManager
+        self.updater = LunarUpdater()
         self.settings = settings
         super.init()
+
+        // Silently check GitHub Releases for updates when running as the packaged .app (never in unit tests).
+        if Bundle.main.bundleURL.pathExtension == "app" {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                self?.updater.checkForUpdates(promptIfAvailable: true)
+            }
+        }
+
+        // Allow extension popups (e.g. Proton auth / Next buttons opening new tabs) to open cleanly inside Lunar.
+        self.extensionsManager.onOpenURLInNewTab = { [weak self] url in
+            _ = self?.openNewTab(urlString: url.absoluteString, isDisposable: false)
+        }
 
         // Warm persistent content rule list immediately on launch (lookup before compile).
         contentBlocker.preload()
@@ -575,7 +591,16 @@ extension BrowserController: WKNavigationDelegate {
     }
 
     public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        webView.reload()
+        guard let id = tabID(for: webView) else { return }
+        let count = (crashCountByTab[id] ?? 0) + 1
+        crashCountByTab[id] = count
+        if count <= 2 {
+            webView.reload()
+        } else {
+            let msg = "Page crashed repeatedly. Reload manually to try again."
+            tabErrors[id] = msg
+            if webView === activeWebView { lastNavigationError = msg }
+        }
     }
 
     public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -607,11 +632,13 @@ extension BrowserController: WKNavigationDelegate {
         let url = navigationAction.request.url ?? URL(string: "about:blank")!
         let suggested = url.lastPathComponent.isEmpty ? "download" : url.lastPathComponent
         let scheme = url.scheme?.lowercased() ?? ""
-        if scheme == "http" || scheme == "https" {
-            // Hand HTTP(S) downloads to URLSessionDownloadDelegate for live byte progress, speed, ETA & instant cancel.
+        let method = (navigationAction.request.httpMethod ?? "GET").uppercased()
+        let isStealth = tabID(for: webView).flatMap { id in tabManager.tabs.first(where: { $0.id == id })?.isDisposable } ?? false
+        if (scheme == "http" || scheme == "https") && method == "GET" && !isStealth {
             download.cancel { _ in }
             handoffDownloadToURLSession(url: url, suggestedFilename: suggested, expectedBytes: 0, webView: webView)
         } else {
+            // Preserve Stealth isolation, POST bodies, and one-time download links via native WKDownload.
             downloadManager.trackDownload(download, suggestedFilename: suggested, sourceURL: url)
         }
     }
@@ -619,24 +646,31 @@ extension BrowserController: WKNavigationDelegate {
     public func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
         let url = navigationResponse.response.url ?? URL(string: "about:blank")!
         let suggested = navigationResponse.response.suggestedFilename ?? (url.lastPathComponent.isEmpty ? "download" : url.lastPathComponent)
-        let expected = navigationResponse.response.expectedContentLength
-        let scheme = url.scheme?.lowercased() ?? ""
-        if scheme == "http" || scheme == "https" {
-            download.cancel { _ in }
-            handoffDownloadToURLSession(url: url, suggestedFilename: suggested, expectedBytes: expected, webView: webView)
-        } else {
-            downloadManager.trackDownload(download, suggestedFilename: suggested, sourceURL: url)
-        }
+        // Always use native WKDownload for navigationResponse so POST/one-time links and Stealth sessions never replay.
+        downloadManager.trackDownload(download, suggestedFilename: suggested, sourceURL: url)
     }
 
     private func handoffDownloadToURLSession(url: URL, suggestedFilename: String, expectedBytes: Int64, webView: WKWebView) {
         let cookieStore = webView.configuration.websiteDataStore.httpCookieStore
         let userAgent = webView.customUserAgent
+        let isHTTPS = url.scheme?.lowercased() == "https"
+        let reqPath = url.path.isEmpty ? "/" : url.path
         cookieStore.getAllCookies { [weak self] cookies in
             let matching = cookies.filter { cookie in
                 guard let host = url.host?.lowercased() else { return false }
-                let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
-                return host == domain || host.hasSuffix(".\(domain)")
+                if cookie.isSecure && !isHTTPS { return false }
+                if let exp = cookie.expiresDate, exp < Date() { return false }
+                let rawDomain = cookie.domain.lowercased()
+                let domainMatches: Bool
+                if rawDomain.hasPrefix(".") {
+                    let clean = String(rawDomain.dropFirst())
+                    domainMatches = host == clean || host.hasSuffix(".\(clean)")
+                } else {
+                    domainMatches = host == rawDomain
+                }
+                guard domainMatches else { return false }
+                let cookiePath = cookie.path.isEmpty ? "/" : cookie.path
+                return reqPath == cookiePath || reqPath.hasPrefix(cookiePath.hasSuffix("/") ? cookiePath : cookiePath + "/")
             }
             Task { @MainActor [weak self] in
                 self?.downloadManager.startURLSessionDownload(
@@ -663,7 +697,7 @@ extension BrowserController: WKUIDelegate {
             return nil
         }
         if NavigationManager.isExternalAppScheme(url) {
-            NSWorkspace.shared.open(url)
+            confirmAndOpenExternalURL(url)
             return nil
         }
         guard NavigationManager.isAllowedScheme(url) else {
@@ -673,5 +707,79 @@ extension BrowserController: WKUIDelegate {
         let isStealth = sourceID.flatMap { id in tabManager.tabs.first(where: { $0.id == id })?.isDisposable } ?? false
         _ = openNewTab(urlString: url.absoluteString, isDisposable: isStealth)
         return nil
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        runOpenPanelWith parameters: WKOpenPanelParameters,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor ([URL]?) -> Void
+    ) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        panel.begin { response in
+            Task { @MainActor in
+                completionHandler(response == .OK ? panel.urls : nil)
+            }
+        }
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        runJavaScriptAlertPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor () -> Void
+    ) {
+        let alert = NSAlert()
+        alert.messageText = frame.request.url?.host ?? "Lunar"
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+        completionHandler()
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        runJavaScriptConfirmPanelWithMessage message: String,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor (Bool) -> Void
+    ) {
+        let alert = NSAlert()
+        alert.messageText = frame.request.url?.host ?? "Lunar"
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        completionHandler(alert.runModal() == .alertFirstButtonReturn)
+    }
+
+    public func webView(
+        _ webView: WKWebView,
+        runJavaScriptTextInputPanelWithPrompt prompt: String,
+        defaultText: String?,
+        initiatedByFrame frame: WKFrameInfo,
+        completionHandler: @escaping @MainActor (String?) -> Void
+    ) {
+        let alert = NSAlert()
+        alert.messageText = frame.request.url?.host ?? "Lunar"
+        alert.informativeText = prompt
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        field.stringValue = defaultText ?? ""
+        alert.accessoryView = field
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        completionHandler(alert.runModal() == .alertFirstButtonReturn ? field.stringValue : nil)
+    }
+
+    private func confirmAndOpenExternalURL(_ url: URL) {
+        let alert = NSAlert()
+        alert.messageText = "Open External App?"
+        alert.informativeText = "Allow Lunar to open \(url.scheme ?? "external") link: \(url.absoluteString)?"
+        alert.addButton(withTitle: "Open")
+        alert.addButton(withTitle: "Cancel")
+        if alert.runModal() == .alertFirstButtonReturn {
+            NSWorkspace.shared.open(url)
+        }
     }
 }

@@ -6,7 +6,6 @@ public enum LunarSettingsTab: String, CaseIterable, Identifiable, Sendable {
     case profile = "Profile"
     case bookmarks = "Bookmarks"
     case starred = "Starred"
-    case extensions = "Extensions"
     case general = "General"
     case privacy = "Privacy"
     case modes = "Modes"
@@ -20,13 +19,13 @@ public enum LunarSettingsTab: String, CaseIterable, Identifiable, Sendable {
 public struct LunarSettingsView: View {
     @ObservedObject var browserController: BrowserController
     @ObservedObject var profileManager: LunarProfileManager
-    @ObservedObject var extensionsManager: LunarExtensionsManager
+    @ObservedObject var updater: LunarUpdater
     @ObservedObject var uiState: LunarUIState
 
     public init(browserController: BrowserController, uiState: LunarUIState) {
         self.browserController = browserController
         self.profileManager = browserController.profileManager
-        self.extensionsManager = browserController.extensionsManager
+        self.updater = browserController.updater
         self.uiState = uiState
     }
 
@@ -76,7 +75,6 @@ public struct LunarSettingsView: View {
                     case .profile: profileTab
                     case .bookmarks: bookmarksTab
                     case .starred: starredTab
-                    case .extensions: extensionsTab
                     case .general: generalTab
                     case .privacy: privacyTab
                     case .modes: modesTab
@@ -488,107 +486,6 @@ public struct LunarSettingsView: View {
         }
     }
 
-    private var extensionsTab: some View {
-        let em = extensionsManager
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                sectionHeader("Lunar Extensions")
-                Spacer()
-                pillButton("Add Extension…") {
-                    em.promptAddExtension()
-                }
-            }
-
-            if em.extensions.isEmpty {
-                Text("No WebExtensions loaded yet. Add an unpacked Safari / Chrome WebExtension folder containing manifest.json to run it natively via WebKit.")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(Color.primary.opacity(0.50))
-                    .padding(.vertical, 4)
-            } else {
-                VStack(spacing: 8) {
-                    ForEach(em.extensions) { ext in
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 8) {
-                                Toggle("", isOn: Binding(
-                                    get: { ext.isEnabled },
-                                    set: { em.setEnabled($0, for: ext.id) }
-                                ))
-                                .labelsHidden()
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(ext.version.isEmpty ? ext.name : "\(ext.name) \(ext.version)")
-                                        .font(.system(size: 12.5, weight: .medium))
-                                    Text(ext.path)
-                                        .font(.system(size: 10.5))
-                                        .foregroundStyle(Color.primary.opacity(0.42))
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                }
-                                Spacer()
-                                ChromeIconButton(systemName: "trash", helpText: "Remove extension") {
-                                    em.removeExtension(id: ext.id)
-                                }
-                            }
-                            if let err = ext.lastError, !err.isEmpty {
-                                Text(err)
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(Color.primary.opacity(0.65))
-                            }
-                        }
-                    }
-                }
-            }
-
-            if !em.statusMessage.isEmpty {
-                Text(em.statusMessage)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Color.primary.opacity(0.55))
-            }
-
-            HStack {
-                sectionHeader("Safari Extensions on This Mac")
-                Spacer()
-                pillButton("Scan Mac") {
-                    em.scanInstalledSafariExtensions()
-                }
-            }
-            .padding(.top, 4)
-
-            Text("macOS prevents third-party apps from loading another app's sandboxed .appex directly. Open the host app below, or add an unpacked WebExtension above.")
-                .font(.system(size: 10.5))
-                .foregroundStyle(Color.primary.opacity(0.45))
-
-            if !em.installedSafariExtensions.isEmpty {
-                VStack(spacing: 6) {
-                    ForEach(em.installedSafariExtensions) { ext in
-                        HStack(spacing: 8) {
-                            Image(systemName: "puzzlepiece.extension")
-                                .font(.system(size: 12, weight: .medium))
-                                .symbolRenderingMode(.hierarchical)
-                                .foregroundStyle(Color.primary.opacity(0.65))
-                                .frame(width: 18)
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(ext.name)
-                                    .font(.system(size: 12.5, weight: .medium))
-                                Text(ext.hostAppName)
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(Color.primary.opacity(0.45))
-                            }
-                            Spacer()
-                            pillButton("Open") {
-                                em.openHostApp(ext)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .onAppear {
-            if em.installedSafariExtensions.isEmpty {
-                em.scanInstalledSafariExtensions()
-            }
-        }
-    }
-
     private var generalTab: some View {
         VStack(alignment: .leading, spacing: 12) {
             settingsRow("Search Engine") {
@@ -620,23 +517,56 @@ public struct LunarSettingsView: View {
                     uiState.onboardingState.step = 0
                     uiState.showOnboarding = true
                 }
+                pillButton("Check for Updates") {
+                    updater.checkForUpdates(promptIfAvailable: true)
+                }
             }
             .padding(.top, 4)
+
+            if !updater.statusMessage.isEmpty {
+                Text(updater.statusMessage)
+                    .font(.system(size: 11))
+                    .foregroundStyle(Color.primary.opacity(0.60))
+            }
         }
     }
 
     private var privacyTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionHeader("Privacy Shield")
+            sectionHeader("Built-in Ad Blocker & Privacy")
+            Toggle("Built-in ad & tracker blocker", isOn: Binding(
+                get: { browserController.workspaceManager.activeProfile.contentBlockingEnabled },
+                set: { browserController.workspaceManager.setContentBlocking(enabled: $0, for: browserController.workspaceManager.activeProfile.kind) }
+            ))
+            .font(.system(size: 12.5))
+
             Toggle("Strip tracking parameters (utm_*, fbclid, gclid)", isOn: $browserController.settings.stripTrackingParameters)
                 .font(.system(size: 12.5))
 
-            settingsRow("Content Blocker") {
+            settingsRow("Ad Blocker Rules") {
                 Text(browserController.contentBlocker.isRuleListLoaded
-                     ? (browserController.contentBlocker.didLoadFromCache ? "Cached" : "Active")
+                     ? "\(browserController.contentBlocker.didLoadFromCache ? "Cached" : "Active") · \(ContentBlocker.ruleEntryCount) rules"
                      : "Loading")
                     .font(.system(size: 12))
                     .foregroundStyle(Color.primary.opacity(0.60))
+            }
+
+            Divider().opacity(0.25)
+
+            sectionHeader("Passwords")
+            HStack(spacing: 10) {
+                Text("Lunar uses macOS Apple Passwords / AutoFill.")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(Color.primary.opacity(0.55))
+                Spacer()
+                pillButton("Open Passwords") {
+                    let appURL = URL(fileURLWithPath: "/System/Applications/Passwords.app")
+                    if FileManager.default.fileExists(atPath: appURL.path) {
+                        NSWorkspace.shared.open(appURL)
+                    } else if let settingsURL = URL(string: "x-apple.systempreferences:com.apple.Passwords-Settings.extension") {
+                        NSWorkspace.shared.open(settingsURL)
+                    }
+                }
             }
 
             HStack(spacing: 8) {

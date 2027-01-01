@@ -403,17 +403,61 @@ void LunarStore::set_download_directory(const std::string& path) {
     save();
 }
 
-void LunarStore::add_extension(const std::string& name, const std::string& path) {
+std::vector<ExtensionEntry> LunarStore::pinned_extensions() const {
+    std::vector<ExtensionEntry> out;
+    for (const auto& ext : extensions_) {
+        if (ext.is_enabled && ext.is_pinned) out.push_back(ext);
+    }
+    return out;
+}
+
+void LunarStore::add_extension(const std::string& name, const std::string& path,
+                               const std::string& version, bool is_pinned,
+                               const std::vector<std::string>& unsupported_permissions) {
     const std::string clean_name = url_utils::trim(name);
     const std::string clean_path = url_utils::trim(path);
     if (clean_name.empty() || clean_path.empty()) return;
-    extensions_.push_back(ExtensionEntry{clean_name, clean_path, true});
+    extensions_.push_back(ExtensionEntry{
+        clean_name,
+        url_utils::trim(version),
+        clean_path,
+        true,
+        is_pinned,
+        unsupported_permissions
+    });
     save();
+}
+
+bool LunarStore::add_validated_extension(const std::filesystem::path& dir, std::string& status_out) {
+    const auto v = extensions::validate_extension_dir(dir);
+    if (!v.ok) {
+        status_out = v.error;
+        return false;
+    }
+    const std::string norm = std::filesystem::weakly_canonical(dir).string();
+    for (const auto& existing : extensions_) {
+        if (existing.path == norm) {
+            status_out = "Extension already added.";
+            return false;
+        }
+    }
+    add_extension(v.name, norm, v.version, false, v.unsupported_permissions);
+    status_out = v.unsupported_permissions.empty()
+        ? ("Loaded " + v.name + ".")
+        : ("Loaded " + v.name + " (partial: " + std::to_string(v.unsupported_permissions.size()) + " unsupported permissions).");
+    return true;
 }
 
 bool LunarStore::toggle_extension(std::size_t index) {
     if (index >= extensions_.size()) return false;
     extensions_[index].is_enabled = !extensions_[index].is_enabled;
+    save();
+    return true;
+}
+
+bool LunarStore::set_extension_pinned(std::size_t index, bool pinned) {
+    if (index >= extensions_.size()) return false;
+    extensions_[index].is_pinned = pinned;
     save();
     return true;
 }
@@ -712,9 +756,17 @@ bool LunarStore::save() const {
         << "\t" << escape_field(download_directory_) << "\n";
 
     for (const auto& ext : extensions_) {
+        std::string perms;
+        for (std::size_t i = 0; i < ext.unsupported_permissions.size(); ++i) {
+            if (i > 0) perms.push_back(',');
+            perms += ext.unsupported_permissions[i];
+        }
         out << "EXT\t" << escape_field(ext.name)
             << "\t" << escape_field(ext.path)
-            << "\t" << (ext.is_enabled ? "1" : "0") << "\n";
+            << "\t" << (ext.is_enabled ? "1" : "0")
+            << "\t" << escape_field(ext.version)
+            << "\t" << (ext.is_pinned ? "1" : "0")
+            << "\t" << escape_field(perms) << "\n";
     }
 
     for (const auto& p : profiles_) {
@@ -773,7 +825,23 @@ bool LunarStore::load() {
             if (f.size() >= 6) operating_mode_ = operating_mode_from_string(f[5]);
             if (f.size() >= 7) download_directory_ = f[6];
         } else if (f[0] == "EXT" && f.size() >= 4) {
-            extensions_.push_back(ExtensionEntry{f[1], f[2], f[3] == "1"});
+            ExtensionEntry ext;
+            ext.name = f[1];
+            ext.path = f[2];
+            ext.is_enabled = (f[3] == "1");
+            if (f.size() >= 5) ext.version = f[4];
+            if (f.size() >= 6) ext.is_pinned = (f[5] == "1");
+            if (f.size() >= 7 && !f[6].empty()) {
+                std::size_t pos = 0;
+                while (pos <= f[6].size()) {
+                    const auto comma = f[6].find(',', pos);
+                    const std::string item = (comma == std::string::npos) ? f[6].substr(pos) : f[6].substr(pos, comma - pos);
+                    if (!item.empty()) ext.unsupported_permissions.push_back(item);
+                    if (comma == std::string::npos) break;
+                    pos = comma + 1;
+                }
+            }
+            extensions_.push_back(std::move(ext));
         } else if (f[0] == "PROFILE" && f.size() >= 4) {
             Profile p;
             p.id = f[1];
@@ -814,5 +882,366 @@ bool LunarStore::load() {
     }
     return !profiles_.empty();
 }
+
+namespace ad_blocker {
+
+const std::vector<std::string>& blocked_domains() {
+    static const std::vector<std::string> kDomains = {
+        "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+        "google-analytics.com", "googletagmanager.com", "googletagservices.com",
+        "adservice.google.com", "pagead2.googlesyndication.com",
+        "adnxs.com", "adsrvr.org", "advertising.com", "adform.net", "adroll.com",
+        "amazon-adsystem.com", "criteo.com", "criteo.net", "exoclick.com",
+        "indexww.com", "lijit.com", "media.net", "mgid.com", "moatads.com",
+        "outbrain.com", "pubmatic.com", "quantserve.com", "rubiconproject.com",
+        "revcontent.com", "sharethrough.com", "smartadserver.com", "taboola.com",
+        "tapad.com", "teads.tv", "yieldmo.com", "zedo.com", "33across.com",
+        "casalemedia.com", "openx.net", "popads.net", "popcash.net",
+        "propellerads.com", "adsterra.com", "highperformanceformat.com",
+        "trafficjunky.net", "connect.facebook.net", "pixel.facebook.com",
+        "ads-twitter.com", "analytics.twitter.com", "snap.licdn.com",
+        "px.ads.linkedin.com", "analytics.tiktok.com", "sc-static.net",
+        "ct.pinterest.com", "bat.bing.com", "scorecardresearch.com",
+        "hotjar.com", "mixpanel.com", "segment.io", "segment.com",
+        "amplitude.com", "fullstory.com", "mouseflow.com", "clarity.ms",
+        "newrelic.com", "nr-data.net", "bugsnag.com", "chartbeat.com",
+        "chartbeat.net", "omtrdc.net", "demdex.net", "krxd.net",
+        "bluekai.com", "mathtag.com", "eyeota.net", "branch.io",
+        "adjust.com", "appsflyer.com", "onesignal.com"
+    };
+    return kDomains;
+}
+
+const std::vector<std::string>& cosmetic_selectors() {
+    static const std::vector<std::string> kSelectors = {
+        "ins.adsbygoogle", ".adsbygoogle", "[id^=\"google_ads_iframe\"]",
+        "[id^=\"div-gpt-ad\"]", "[data-ad-slot]", "[data-ad-client]",
+        "[data-testid=\"ad-slot\"]", ".ad-banner", ".ad-container",
+        ".ad-wrapper", ".ad-unit", ".advert-slot", ".advertisement",
+        ".sponsored-content", ".taboola-widget", ".outbrain-widget",
+        "#masthead-ad", "#player-ads", "ytd-ad-slot-renderer",
+        "ytd-banner-promo-renderer", "ytd-in-feed-ad-layout-renderer",
+        "ytd-display-ad-renderer", "ytd-promoted-sparkles-web-renderer",
+        "ytd-statement-banner-renderer"
+    };
+    return kSelectors;
+}
+
+std::string cosmetic_css() {
+    std::string css;
+    const auto& sels = cosmetic_selectors();
+    for (std::size_t i = 0; i < sels.size(); ++i) {
+        if (i > 0) css += ", ";
+        css += sels[i];
+    }
+    css += " { display: none !important; visibility: hidden !important; }";
+    return css;
+}
+
+bool is_blocked_url(const std::string& url) {
+    const std::string host = url_utils::to_lower(url_utils::extract_host(url));
+    if (host.empty()) {
+        return false;
+    }
+    for (const auto& domain : blocked_domains()) {
+        if (host == domain) {
+            return true;
+        }
+        if (host.size() > domain.size() + 1 &&
+            host.compare(host.size() - domain.size() - 1, domain.size() + 1, "." + domain) == 0) {
+            return true;
+        }
+    }
+    const std::string lower = url_utils::to_lower(url);
+    return lower.find("/pagead") != std::string::npos ||
+           lower.find("/adserver") != std::string::npos ||
+           lower.find("/popunder") != std::string::npos ||
+           lower.find("/adsbygoogle") != std::string::npos;
+}
+
+} // namespace ad_blocker
+
+namespace extensions {
+
+const std::vector<std::string>& supported_permissions() {
+    static const std::vector<std::string> kPerms = {
+        "activeTab", "alarms", "clipboardWrite", "contextMenus", "cookies",
+        "declarativeNetRequest", "declarativeNetRequestFeedback",
+        "declarativeNetRequestWithHostAccess", "menus", "nativeMessaging",
+        "scripting", "storage", "tabs", "unlimitedStorage", "webNavigation", "webRequest"
+    };
+    return kPerms;
+}
+
+namespace {
+std::optional<std::string> extract_json_string_field(const std::string& json, const std::string& key) {
+    const std::string needle = "\"" + key + "\"";
+    const auto kpos = json.find(needle);
+    if (kpos == std::string::npos) return std::nullopt;
+    const auto colon = json.find(':', kpos + needle.size());
+    if (colon == std::string::npos) return std::nullopt;
+    const auto q1 = json.find('"', colon + 1);
+    if (q1 == std::string::npos) return std::nullopt;
+    std::string out;
+    for (std::size_t i = q1 + 1; i < json.size(); ++i) {
+        if (json[i] == '\\' && i + 1 < json.size()) {
+            out.push_back(json[++i]);
+        } else if (json[i] == '"') {
+            return out;
+        } else {
+            out.push_back(json[i]);
+        }
+    }
+    return std::nullopt;
+}
+
+std::vector<std::string> extract_json_string_array(const std::string& json, const std::string& key) {
+    std::vector<std::string> out;
+    const std::string needle = "\"" + key + "\"";
+    const auto kpos = json.find(needle);
+    if (kpos == std::string::npos) return out;
+    const auto open = json.find('[', kpos + needle.size());
+    const auto close = (open == std::string::npos) ? std::string::npos : json.find(']', open + 1);
+    if (open == std::string::npos || close == std::string::npos) return out;
+    std::size_t i = open + 1;
+    while (i < close) {
+        const auto q1 = json.find('"', i);
+        if (q1 == std::string::npos || q1 >= close) break;
+        const auto q2 = json.find('"', q1 + 1);
+        if (q2 == std::string::npos || q2 >= close) break;
+        out.push_back(json.substr(q1 + 1, q2 - q1 - 1));
+        i = q2 + 1;
+    }
+    return out;
+}
+} // namespace
+
+ExtensionValidation validate_extension_dir(const std::filesystem::path& dir) {
+    std::error_code ec;
+    if (!std::filesystem::exists(dir, ec) || !std::filesystem::is_directory(dir, ec)) {
+        return {false, "", "", {}, "Select an unpacked extension folder containing manifest.json."};
+    }
+    const auto manifest_path = dir / "manifest.json";
+    if (!std::filesystem::exists(manifest_path, ec)) {
+        return {false, "", "", {}, "No manifest.json found in selected folder."};
+    }
+    std::ifstream in(manifest_path);
+    if (!in.is_open()) {
+        return {false, "", "", {}, "Could not read manifest.json."};
+    }
+    const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (text.find('{') == std::string::npos) {
+        return {false, "", "", {}, "manifest.json is invalid."};
+    }
+    std::string name = extract_json_string_field(text, "name").value_or("");
+    std::string version = extract_json_string_field(text, "version").value_or("");
+    if (name.empty()) name = dir.filename().string();
+
+    const auto& supported = supported_permissions();
+    std::vector<std::string> unsupported;
+    for (const auto& perm : extract_json_string_array(text, "permissions")) {
+        if (perm.find("://") != std::string::npos || perm == "<all_urls>") continue;
+        if (std::find(supported.begin(), supported.end(), perm) == supported.end()) {
+            unsupported.push_back(perm);
+        }
+    }
+    return {true, name, version, std::move(unsupported), ""};
+}
+
+} // namespace extensions
+
+TabEntry& TabSession::open_tab(const std::string& url, bool is_stealth) {
+    TabEntry t;
+    t.id = "tab-" + std::to_string(next_tab_id_++);
+    t.url = url.empty() ? "about:newtab" : url;
+    t.title = (t.url == "about:newtab" || t.url == "about:blank") ? "New Tab" : url_utils::extract_host(t.url);
+    t.workspace = active_workspace_;
+    t.is_stealth = is_stealth;
+    tabs_.push_back(std::move(t));
+    active_tab_id_ = tabs_.back().id;
+    return tabs_.back();
+}
+
+bool TabSession::close_tab(const std::string& id) {
+    auto it = std::find_if(tabs_.begin(), tabs_.end(), [&id](const TabEntry& t) { return t.id == id; });
+    if (it == tabs_.end()) return false;
+    const bool was_active = (active_tab_id_ == id);
+    const std::size_t idx = static_cast<std::size_t>(std::distance(tabs_.begin(), it));
+    tabs_.erase(it);
+    if (was_active) {
+        active_tab_id_ = tabs_.empty() ? "" : tabs_[std::min(idx, tabs_.size() - 1)].id;
+    }
+    return true;
+}
+
+bool TabSession::select_tab(const std::string& id) {
+    if (!find_tab(id)) return false;
+    active_tab_id_ = id;
+    return true;
+}
+
+void TabSession::set_error(const std::string& id, const std::string& message) {
+    if (auto* t = find_tab(id)) t->navigation_error = message;
+}
+
+void TabSession::clear_error(const std::string& id) {
+    if (auto* t = find_tab(id)) t->navigation_error.reset();
+}
+
+const TabEntry* TabSession::active_tab() const {
+    for (const auto& t : tabs_) {
+        if (t.id == active_tab_id_) return &t;
+    }
+    return nullptr;
+}
+
+TabEntry* TabSession::find_tab(const std::string& id) {
+    for (auto& t : tabs_) {
+        if (t.id == id) return &t;
+    }
+    return nullptr;
+}
+
+bool TabSession::create_workspace(const std::string& name) {
+    const std::string clean = url_utils::trim(name);
+    if (clean.empty()) return false;
+    if (std::find(workspaces_.begin(), workspaces_.end(), clean) != workspaces_.end()) return false;
+    workspaces_.push_back(clean);
+    active_workspace_ = clean;
+    return true;
+}
+
+bool TabSession::select_workspace(const std::string& name) {
+    if (std::find(workspaces_.begin(), workspaces_.end(), name) == workspaces_.end()) return false;
+    active_workspace_ = name;
+    return true;
+}
+
+bool TabSession::delete_workspace(const std::string& name) {
+    if (workspaces_.size() <= 1 || name == "Main") return false;
+    auto it = std::find(workspaces_.begin(), workspaces_.end(), name);
+    if (it == workspaces_.end()) return false;
+    workspaces_.erase(it);
+    if (active_workspace_ == name) active_workspace_ = workspaces_.front();
+    return true;
+}
+
+namespace updater {
+
+namespace {
+bool has_executable_on_path(const std::string& name) {
+    const char* path_env = std::getenv("PATH");
+    if (!path_env) {
+        return false;
+    }
+#ifdef _WIN32
+    constexpr char kSep = ';';
+    const std::string exe_name = name + ".exe";
+#else
+    constexpr char kSep = ':';
+    const std::string exe_name = name;
+#endif
+    std::string_view sv(path_env);
+    std::size_t start = 0;
+    while (start <= sv.size()) {
+        const std::size_t end = sv.find(kSep, start);
+        const std::string_view dir = (end == std::string_view::npos) ? sv.substr(start) : sv.substr(start, end - start);
+        if (!dir.empty()) {
+            std::error_code ec;
+            const auto candidate = std::filesystem::path(dir) / exe_name;
+            if (std::filesystem::exists(candidate, ec) && !std::filesystem::is_directory(candidate, ec)) {
+                return true;
+            }
+        }
+        if (end == std::string_view::npos) {
+            break;
+        }
+        start = end + 1;
+    }
+    return false;
+}
+} // namespace
+
+std::vector<int> normalize_version(const std::string& raw) {
+    std::string s = url_utils::trim(raw);
+    if (!s.empty() && (s[0] == 'v' || s[0] == 'V')) {
+        s.erase(s.begin());
+    }
+    const auto dash = s.find('-');
+    if (dash != std::string::npos) {
+        s.resize(dash);
+    }
+    std::vector<int> parts;
+    std::size_t start = 0;
+    while (start <= s.size()) {
+        const auto dot = s.find('.', start);
+        const std::string token = (dot == std::string::npos) ? s.substr(start) : s.substr(start, dot - start);
+        int val = 0;
+        for (char c : token) {
+            if (c >= '0' && c <= '9') {
+                val = val * 10 + (c - '0');
+            } else {
+                break;
+            }
+        }
+        parts.push_back(val);
+        if (dot == std::string::npos) {
+            break;
+        }
+        start = dot + 1;
+    }
+    return parts;
+}
+
+bool is_newer_version(const std::string& remote, const std::string& local) {
+    const auto r = normalize_version(remote);
+    const auto l = normalize_version(local);
+    const std::size_t n = std::max(r.size(), l.size());
+    for (std::size_t i = 0; i < n; ++i) {
+        const int rv = i < r.size() ? r[i] : 0;
+        const int lv = i < l.size() ? l[i] : 0;
+        if (rv != lv) {
+            return rv > lv;
+        }
+    }
+    return false;
+}
+
+std::vector<std::string> missing_dependencies() {
+    std::vector<std::string> missing;
+    if (!has_executable_on_path("git")) {
+        missing.emplace_back("git");
+    }
+    if (!has_executable_on_path("cmake")) {
+        missing.emplace_back("cmake");
+    }
+    return missing;
+}
+
+std::string missing_dependency_message(const std::vector<std::string>& missing) {
+    if (missing.empty()) {
+        return "";
+    }
+    std::string msg = "Install these to update Lunar: ";
+    for (std::size_t i = 0; i < missing.size(); ++i) {
+        if (i > 0) {
+            msg += ", ";
+        }
+        msg += missing[i];
+    }
+    return msg;
+}
+
+std::string source_update_script(const std::string& tag, const std::string& target_exe_path) {
+    std::string script;
+    script += "git clone --depth 1 --branch " + tag + " " + kRepoURL + " lunar-update-src && ";
+    script += "cmake -S lunar-update-src/Windows -B lunar-update-build -DCMAKE_BUILD_TYPE=Release && ";
+    script += "cmake --build lunar-update-build --config Release && ";
+    script += "move /Y lunar-update-build\\Release\\LunarWindows.exe \"" + target_exe_path + "\" && ";
+    script += "start \"\" \"" + target_exe_path + "\"";
+    return script;
+}
+
+} // namespace updater
 
 } // namespace lunar

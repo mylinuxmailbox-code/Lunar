@@ -7,14 +7,14 @@ Zero Electron. Zero Chromium. Zero AI bloat.
 > [!IMPORTANT]
 > **Lunar for Linux (Rust)** is live (`x86_64` & `aarch64` `.deb`, `.rpm`, `.AppImage`) in [linux-v1.2.0](https://github.com/mylinuxmailbox-code/Lunar/releases/tag/linux-v1.2.0).
 >
-> **Lunar for Android (Kotlin + Rust JNI + AGSL · Untested)** is now here! Native `arm64-v8a` & `x86_64` APK builds automatically in [android-v1.2.0](https://github.com/mylinuxmailbox-code/Lunar/releases/tag/android-v1.2.0) — ready for device / BrowserStack testing.
+> **Lunar for Android (Kotlin + Rust JNI + AGSL · Preview)** is available as a debug APK in [android-v1.2.0](https://github.com/mylinuxmailbox-code/Lunar/releases/tag/android-v1.2.0) — built for device testing.
 >
-> **Windows is dead & deprecated:** The archived C++20 Windows port (`Windows/`) works as-is, is permanently deprecated, and **will never receive updates again**. Active development is strictly **macOS**, **Linux**, and **Android**.
+> **Windows is dead & deprecated:** The archived C++20 Windows port (`Windows/`) is a lightweight launcher/companion shell (`ShellExecuteW`) rather than an embedded browser, is permanently deprecated, and **will never receive updates again**. Active development is strictly **macOS**, **Linux**, and **Android**.
 
 - **Website:** https://lunar-browser.lunarmac.workers.dev
-- **macOS bundle:** `4.2 MB` total (`3.0 MB` `arm64` binary, `~70 MB` base footprint snapshot, `0.0%` idle CPU)
-- **Linux Rust core:** `312 KB` stripped LTO binary (`opt-level="z"`, `0` external deps in `lunar-core`), native WebKitGTK 6.0 + WGPU/WGSL Liquid Glass shaders
-- **Android (Untested):** Kotlin + Jetpack Compose + shared Rust `lunar-core` JNI (`378 KB` stripped lib) + Android 13+ AGSL Liquid Glass `RuntimeShader`
+- **macOS bundle:** `~4.2 MB` total (`arm64` native binary, `~70 MB` base footprint snapshot, `0.0%` idle CPU)
+- **Linux Rust core:** `~312 KB` stripped LTO binary (`opt-level="z"`, `0` external deps in `lunar-core`), native GTK4 + WebKitGTK 6.0 UI (`lunar-gpu` contains WGSL shader sources)
+- **Android (Preview):** Kotlin + Jetpack Compose + shared Rust `lunar-core` JNI + Android 13+ AGSL `RuntimeShader` (uses a single `WebView` with best-effort cookie/history separation)
 - **License:** Apache 2.0
 
 ---
@@ -73,14 +73,11 @@ xattr -cr /Applications/Lunar.app && open /Applications/Lunar.app
 
 ---
 
-## Features (macOS & Linux)
-- **Native Liquid Glass Chrome:** Non-overlapping top bar capsules, monochrome icons, pure system typography (`SF Pro` on macOS, WGPU/WGSL Liquid Glass shaders on Linux).
-- **Vertical & Horizontal Tabs:** Switch anytime between a floating sidebar and a slim top tab strip.
-- **Multiple Isolated Profiles:** Separate Google, Apple ID, and Proton Mail links, `500`-entry capped history (never records Stealth), named bookmark lists, starred websites, and custom keyboard shortcuts (`⌥⌘+Key` on macOS, `Ctrl+Alt+Key` on Linux). Never stores passwords.
-- **Stealth Mode & Built-In Ad Blocker:** Isolated ephemeral sessions that vanish on close, `77`-domain tracker/ad blocker, `24` cosmetic selectors, and tracking-parameter stripping.
-- **Lite & Lite Pro Modes:** Minimal chrome and aggressive inactive-tab hibernation for ultra-low RAM.
-- **Native WebExtensions:** `WKWebExtensionController` on macOS + `manifest.json` permission auditor and pinning.
-- **Pure Appearance:** Native `System` / `Light` / `Dark` only (no destructive CSS theme overrides).
+## Features
+- **macOS (Primary):** Native SwiftUI + Liquid Glass chrome (`SF Pro`), vertical/horizontal tabs, workspaces, Stealth ephemeral sessions (`WKWebsiteDataStore.nonPersistent()`), `76`-domain WebKit `WKContentRuleList` tracker/ad blocker + `24` cosmetic selectors, tracking-parameter stripping, native download manager with Gatekeeper quarantine, profiles (`500`-entry capped history, bookmark lists, stars, custom shortcuts), and `WKWebExtensionController` support.
+- **Linux (Rust + GTK4 + WebKitGTK 6.0):** Native GTK4/WebKitGTK browser sharing `lunar-core` (ad blocker + `UserContentFilterStore`, cosmetic CSS, interactive tab bar, ephemeral `NetworkSession::new_ephemeral()` Stealth window with nav bar, history/stars). Note: `.AppImage` expects system GTK4/WebKitGTK libraries on the host; `lunar-gpu` contains WGSL shader sources not yet composited into the GTK4 window.
+- **Android (Preview):** Kotlin + Jetpack Compose + shared Rust `lunar-core` JNI + Android 13+ AGSL `RuntimeShader`, system Back handling, renderer-crash recovery, and Android `DownloadManager` handoff. Note: currently uses a single `WebView` with best-effort Stealth cookie/history separation and ships as a debug preview APK.
+- **Pure Appearance:** Native `System` / `Light` / `Dark` only.
 
 ## License
 Apache License 2.0 — see [LICENSE](LICENSE).

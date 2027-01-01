@@ -10,6 +10,7 @@ pub struct TabEntry {
     pub is_pinned: bool,
     pub is_hibernated: bool,
     pub has_active_media: bool,
+    pub last_accessed_seq: u64,
     pub navigation_error: Option<String>,
 }
 
@@ -20,6 +21,7 @@ pub struct TabSession {
     workspaces: Vec<String>,
     active_workspace: String,
     next_id: u64,
+    access_seq: u64,
 }
 
 impl Default for TabSession {
@@ -46,6 +48,7 @@ impl TabSession {
             workspaces: vec!["Main".into(), "Work".into(), "Dev".into()],
             active_workspace: "Main".into(),
             next_id: 1,
+            access_seq: 1,
         }
     }
 
@@ -62,6 +65,8 @@ impl TabSession {
         } else {
             extract_host(&clean_url)
         };
+        self.access_seq += 1;
+        let seq = self.access_seq;
         self.tabs.push(TabEntry {
             id: id.clone(),
             title,
@@ -71,6 +76,7 @@ impl TabSession {
             is_pinned: false,
             is_hibernated: false,
             has_active_media: false,
+            last_accessed_seq: seq,
             navigation_error: None,
         });
         self.active_tab_id = id;
@@ -95,7 +101,9 @@ impl TabSession {
     }
 
     pub fn select_tab(&mut self, id: &str) -> bool {
-        if self.tabs.iter().any(|t| t.id == id) {
+        if let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) {
+            self.access_seq += 1;
+            tab.last_accessed_seq = self.access_seq;
             self.active_tab_id = id.to_string();
             true
         } else {
@@ -115,9 +123,9 @@ impl TabSession {
         }
     }
 
-    /// Selects excess inactive tabs eligible for RAM hibernation (respects pinned/media safeguards).
+    /// Selects excess inactive tabs by least-recently-used order (respects pinned/media safeguards).
     pub fn tabs_to_hibernate(&self, max_resident_inactive: usize) -> Vec<String> {
-        let eligible: Vec<&TabEntry> = self
+        let mut eligible: Vec<&TabEntry> = self
             .tabs
             .iter()
             .filter(|t| {
@@ -130,6 +138,7 @@ impl TabSession {
         if eligible.len() <= max_resident_inactive {
             return Vec::new();
         }
+        eligible.sort_by_key(|t| t.last_accessed_seq);
         let excess = eligible.len() - max_resident_inactive;
         eligible.into_iter().take(excess).map(|t| t.id.clone()).collect()
     }

@@ -115,7 +115,8 @@ pub fn cosmetic_css() -> String {
 }
 
 pub fn is_blocked_url(url: &str) -> bool {
-    let host = extract_host(url);
+    let raw_host = extract_host(url);
+    let host = raw_host.trim_end_matches('.');
     if host.is_empty() {
         return false;
     }
@@ -128,11 +129,28 @@ pub fn is_blocked_url(url: &str) -> bool {
             return true;
         }
     }
-    let lower = url.to_ascii_lowercase();
-    lower.contains("/pagead")
-        || lower.contains("/adserver")
-        || lower.contains("/popunder")
-        || lower.contains("/adsbygoogle")
+    // Check path segments only (never query/fragment, never prefix-matching /pageadmin or /adservers-guide)
+    let without_query = url.split(['?', '#']).next().unwrap_or(url);
+    let path = match without_query.find("://") {
+        Some(idx) => {
+            let rest = &without_query[idx + 3..];
+            match rest.find('/') {
+                Some(slash) => &rest[slash..],
+                None => "",
+            }
+        }
+        None => without_query,
+    };
+    for seg in path.split('/') {
+        let lower = seg.to_ascii_lowercase();
+        if matches!(
+            lower.as_str(),
+            "pagead" | "adserver" | "popunder" | "adsbygoogle" | "adsbygoogle.js"
+        ) {
+            return true;
+        }
+    }
+    false
 }
 
 /// Generates a WebKitGTK `UserContentFilter` JSON rule list matching Lunar's 77-domain blocklist.

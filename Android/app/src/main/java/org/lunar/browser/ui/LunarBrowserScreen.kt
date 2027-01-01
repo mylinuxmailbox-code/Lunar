@@ -1,13 +1,20 @@
 package org.lunar.browser.ui
 
 import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Environment
 import android.webkit.CookieManager
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.URLUtil
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -97,6 +104,7 @@ fun LunarBrowserScreen(initialUrl: String? = null) {
             tabs[0] = AndroidTab()
             activeTabId = tabs[0].id
             addressField = TextFieldValue("")
+            CookieManager.getInstance().setAcceptCookie(true)
             webViewRef?.loadUrl("about:blank")
             return
         }
@@ -107,9 +115,15 @@ fun LunarBrowserScreen(initialUrl: String? = null) {
                 val next = tabs[idx.coerceAtMost(tabs.lastIndex)]
                 activeTabId = next.id
                 addressField = TextFieldValue(if (next.url == "about:newtab") "" else next.url)
+                CookieManager.getInstance().setAcceptCookie(!next.isStealth)
                 webViewRef?.loadUrl(if (next.url == "about:newtab") "about:blank" else next.url)
             }
         }
+    }
+
+    // Wire Android system Back gesture/button to WebView history
+    BackHandler(enabled = canGoBack) {
+        webViewRef?.goBack()
     }
 
     val colors = MaterialTheme.colorScheme
@@ -299,7 +313,42 @@ fun LunarBrowserScreen(initialUrl: String? = null) {
                         settings.builtInZoomControls = true
                         settings.displayZoomControls = false
 
+                        setDownloadListener { dlUrl, userAgent, contentDisposition, mimeType, _ ->
+                            val dm = ctx.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return@setDownloadListener
+                            val req = DownloadManager.Request(Uri.parse(dlUrl))
+                                .setMimeType(mimeType)
+                                .addRequestHeader("User-Agent", userAgent)
+                                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                                .setDestinationInExternalPublicDir(
+                                    Environment.DIRECTORY_DOWNLOADS,
+                                    URLUtil.guessFileName(dlUrl, contentDisposition, mimeType)
+                                )
+                            dm.enqueue(req)
+                        }
+
                         webViewClient = object : WebViewClient() {
+                            override fun onRenderProcessGone(
+                                view: WebView?,
+                                detail: RenderProcessGoneDetail?
+                            ): Boolean {
+                                // Prevent renderer crash from killing the app process.
+                                view?.loadUrl("about:blank")
+                                return true
+                            }
+
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): Boolean {
+                                val raw = request?.url?.toString() ?: return false
+                                val cleaned = LunarCoreBridge.resolveUrl(raw)
+                                if (cleaned.isNotEmpty() && cleaned != raw) {
+                                    view?.loadUrl(cleaned)
+                                    return true
+                                }
+                                return false
+                            }
+
                             override fun shouldInterceptRequest(
                                 view: WebView?,
                                 request: WebResourceRequest?

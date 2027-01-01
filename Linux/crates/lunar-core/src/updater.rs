@@ -6,11 +6,13 @@ pub const LATEST_RELEASE_API: &str = "https://api.github.com/repos/mylinuxmailbo
 
 pub fn normalize_version(raw: &str) -> Vec<u32> {
     let trimmed = raw.trim();
-    let stripped = trimmed
-        .strip_prefix('v')
-        .or_else(|| trimmed.strip_prefix('V'))
-        .unwrap_or(trimmed);
-    let core = stripped.split('-').next().unwrap_or(stripped);
+    // Skip prefixes like "v", "V", "linux-v", "android-v" up to the first digit.
+    let start = trimmed.find(|c: char| c.is_ascii_digit()).unwrap_or(trimmed.len());
+    let rest = &trimmed[start..];
+    let core = rest.split('-').next().unwrap_or(rest);
+    if core.is_empty() {
+        return vec![0];
+    }
     core.split('.')
         .map(|part| {
             part.chars()

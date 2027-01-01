@@ -6,7 +6,7 @@
         android:allowBackup="false"
         android:label="Lunar"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="true">
+        android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
             android:exported="true"

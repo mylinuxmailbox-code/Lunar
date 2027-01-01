@@ -42,13 +42,56 @@ pub fn extract_host(url: &str) -> String {
         Some(idx) => &s[idx + 3..],
         None => s,
     };
+    // Stop at '/', '\\', '?', or '#' so backslash URLs cannot spoof host attribution.
     let end = after_scheme
-        .find(['/', '?', '#'])
+        .find(['/', '\\', '?', '#'])
         .unwrap_or(after_scheme.len());
     let authority = &after_scheme[..end];
     let host_port = authority.rsplit('@').next().unwrap_or(authority);
-    let host = host_port.split(':').next().unwrap_or(host_port);
+    let host = if let Some(rest) = host_port.strip_prefix('[') {
+        // IPv6 literal e.g. [::1]:8080
+        match rest.find(']') {
+            Some(close) => &host_port[..=close + 1],
+            None => host_port,
+        }
+    } else {
+        host_port.split(':').next().unwrap_or(host_port)
+    };
     host.to_ascii_lowercase()
+}
+
+fn is_private_or_local_host(host: &str) -> bool {
+    let h = host.trim_end_matches('.');
+    if h == "localhost" || h == "[::1]" || h.ends_with(".local") {
+        return true;
+    }
+    let octets: Vec<u8> = h.split('.').filter_map(|p| p.parse::<u8>().ok()).collect();
+    if octets.len() == 4 {
+        return octets[0] == 127
+            || octets[0] == 10
+            || (octets[0] == 192 && octets[1] == 168)
+            || (octets[0] == 172 && (16..=31).contains(&octets[1]));
+    }
+    false
+}
+
+fn looks_like_hostname(raw: &str) -> bool {
+    if raw.contains(' ') || raw.ends_with('.') {
+        return false;
+    }
+    let host = extract_host(raw);
+    if is_private_or_local_host(&host) {
+        return true;
+    }
+    let Some(tld) = host.rsplit('.').next() else {
+        return false;
+    };
+    if !host.contains('.') || tld.len() < 2 || !tld.chars().all(|c| c.is_ascii_alphabetic()) {
+        return false;
+    }
+    // Avoid treating common file/code extensions like node.js or main.rs as web domains.
+    const CODE_EXTS: &[&str] = &["js", "ts", "rs", "py", "cpp", "hpp", "swift", "kt", "json", "md"];
+    !CODE_EXTS.contains(&tld)
 }
 
 pub fn percent_encode(raw: &str) -> String {
@@ -101,12 +144,17 @@ pub fn resolve_url(raw: &str, engine: SearchEngine) -> String {
     if t.is_empty() {
         return String::new();
     }
-    if t == "about:newtab" || t == "about:blank" || is_http_url(t) {
+    let lower = t.to_ascii_lowercase();
+    if t == "about:newtab"
+        || t == "about:blank"
+        || is_http_url(t)
+        || lower.starts_with("file://")
+    {
         return t.to_string();
     }
-    let lower = t.to_ascii_lowercase();
-    if !t.contains(' ') && (t.contains('.') || lower.starts_with("localhost")) {
-        let prefix = if lower.starts_with("localhost") {
+    if looks_like_hostname(t) {
+        let host = extract_host(t);
+        let prefix = if is_private_or_local_host(&host) {
             "http://"
         } else {
             "https://"

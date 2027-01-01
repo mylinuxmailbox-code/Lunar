@@ -62,6 +62,8 @@ cat > "${CONTENTS_DIR}/Info.plist" <<EOF
     <string>AppIcon</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>LSFileQuarantineEnabled</key>
+    <true/>
     <key>LSMinimumSystemVersion</key>
     <string>${MIN_MACOS}</string>
     <key>NSPrincipalClass</key>

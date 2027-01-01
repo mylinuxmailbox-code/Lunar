@@ -181,29 +181,6 @@ public struct FloatingTopBar: View {
                     }
                 }
 
-                // Separate Extensions circle immediately left of the address bar (Safari / WebExtensions)
-                ChromeIconButton(
-                    systemName: "puzzlepiece.extension",
-                    isActive: uiState.showSettings && uiState.settingsTab == .extensions,
-                    helpText: "Lunar Extensions (Safari / WebExtensions)"
-                ) {
-                    withAnimation(.spring(response: 0.30, dampingFraction: 0.85)) {
-                        if uiState.showSettings && uiState.settingsTab == .extensions {
-                            uiState.showSettings = false
-                        } else {
-                            uiState.settingsTab = .extensions
-                            uiState.showSettings = true
-                            uiState.showBookmarks = false
-                            uiState.showCommandPalette = false
-                            uiState.showDownloads = false
-                            uiState.showWebsiteShortcuts = false
-                        }
-                    }
-                }
-                .frame(width: 36, height: 36)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .glassEffectID("lunar-circle-extensions", in: namespace)
-
                 Spacer(minLength: 8)
 
                 omniboxCapsule(showReloadButton: true)

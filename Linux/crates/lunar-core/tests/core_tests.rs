@@ -136,9 +136,54 @@ fn ad_blocker_extensions_tabs_and_updater() {
     assert!(session.delete_workspace("Kernel"));
     assert!(!session.delete_workspace("Main"));
 
-    // Updater semver
+    // Updater semver (including prefixed tags like linux-v1.3.0)
     assert!(updater::is_newer_version("v1.3.0", "1.2.0"));
+    assert!(updater::is_newer_version("linux-v1.3.0", "1.2.0"));
     assert!(!updater::is_newer_version("v1.2", "1.2.0"));
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn security_and_edge_case_regressions() {
+    // 1. Ad blocker false positives & trailing-dot bypass
+    assert!(!ad_blocker::is_blocked_url("https://example.com/pageadmin"));
+    assert!(!ad_blocker::is_blocked_url("https://example.com/adservers-guide"));
+    assert!(!ad_blocker::is_blocked_url("https://example.com/login?next=/pagead"));
+    assert!(ad_blocker::is_blocked_url("https://doubleclick.net./pixel"));
+    assert!(ad_blocker::is_blocked_url("https://example.com/pagead/js"));
+
+    // 2. Host parsing: IPv6 & backslash spoofing
+    assert_eq!(navigation::extract_host("http://[::1]:8080/test"), "[::1]");
+    assert_eq!(navigation::extract_host("https://evil.com\\@good.com/x"), "evil.com");
+
+    // 3. URL resolution: node.js, e.g., private IPs, file://
+    assert!(navigation::resolve_url("node.js", SearchEngine::DuckDuckGo).contains("duckduckgo.com"));
+    assert!(navigation::resolve_url("e.g.", SearchEngine::DuckDuckGo).contains("duckduckgo.com"));
+    assert_eq!(navigation::resolve_url("192.168.1.1", SearchEngine::DuckDuckGo), "http://192.168.1.1");
+    assert_eq!(navigation::resolve_url("localhost:3000", SearchEngine::DuckDuckGo), "http://localhost:3000");
+    assert_eq!(navigation::resolve_url("file:///tmp/a.html", SearchEngine::DuckDuckGo), "file:///tmp/a.html");
+
+    // 4. delete_profile before active keeps active profile selected
+    let dir = temp_dir("del-shift");
+    let mut store = LunarStore::new(Some(dir.clone()));
+    store.update_active_profile("A", "");
+    store.create_profile("B", "");
+    store.create_profile("C", "");
+    assert!(store.select_profile(1)); // B
+    assert!(store.delete_profile(0)); // delete A
+    assert_eq!(store.active_profile().display_name, "B");
+
+    // 5. Nested manifest author.name is ignored in favor of top-level name
+    let ext_dir = dir.join("nested-ext");
+    fs::create_dir_all(&ext_dir).unwrap();
+    fs::write(
+        ext_dir.join("manifest.json"),
+        r#"{"author":{"name":"Someone Else"},"name":"Real Ext","version":"1.0"}"#,
+    )
+    .unwrap();
+    let v = lunar_core::extensions::validate_extension_dir(&ext_dir);
+    assert!(v.ok && v.name == "Real Ext");
 
     let _ = fs::remove_dir_all(&dir);
 }

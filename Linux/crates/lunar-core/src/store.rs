@@ -261,6 +261,11 @@ impl LunarStore {
         };
 
         if !store.load() || store.profiles.is_empty() {
+            // Preserve damaged state file as .corrupt instead of silently overwriting user data.
+            if store.state_file.exists() {
+                let backup = store.state_file.with_extension("tsv.corrupt");
+                let _ = fs::copy(&store.state_file, backup);
+            }
             let mut def = Profile {
                 id: "p1".into(),
                 display_name: "Lunar Profile".into(),
@@ -364,7 +369,10 @@ impl LunarStore {
             return false;
         }
         self.profiles.remove(index);
-        if self.active_profile_index >= self.profiles.len() {
+        if index < self.active_profile_index {
+            // Keep the currently active profile selected when an earlier index is removed.
+            self.active_profile_index -= 1;
+        } else if self.active_profile_index >= self.profiles.len() {
             self.active_profile_index = self.profiles.len() - 1;
         }
         self.save();
@@ -566,7 +574,14 @@ impl LunarStore {
             },
         );
         if bms.len() > Self::MAX_BOOKMARKS {
-            bms.truncate(Self::MAX_BOOKMARKS);
+            // Evict oldest unstarred entries first so starred favorites are never silently dropped.
+            while bms.len() > Self::MAX_BOOKMARKS {
+                if let Some(pos) = bms.iter().rposition(|b| !b.is_starred) {
+                    bms.remove(pos);
+                } else {
+                    break;
+                }
+            }
         }
         self.save();
         true
@@ -854,7 +869,12 @@ impl LunarStore {
                 ));
             }
         }
-        fs::write(&self.state_file, out).is_ok()
+        // Atomic temp-file + rename write so crashes never leave a half-written state file.
+        let tmp_path = self.state_file.with_extension("tsv.tmp");
+        if fs::write(&tmp_path, out).is_err() {
+            return false;
+        }
+        fs::rename(&tmp_path, &self.state_file).is_ok()
     }
 
     pub fn load(&mut self) -> bool {

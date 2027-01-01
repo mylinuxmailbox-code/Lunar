@@ -254,6 +254,11 @@ public final class LunarProfileManager: ObservableObject {
                 ? payload.activeProfileID
                 : payload.profiles[0].id
         } else {
+            // Preserve damaged profiles.json instead of silently overwriting user data.
+            if FileManager.default.fileExists(atPath: profilesURL.path) {
+                let backup = profilesURL.deletingPathExtension().appendingPathExtension("corrupt.json")
+                try? FileManager.default.copyItem(at: profilesURL, to: backup)
+            }
             // Seamlessly migrate legacy single-profile data if present.
             var initial: LunarProfileState
             if let data = try? Data(contentsOf: legacyProfileURL),

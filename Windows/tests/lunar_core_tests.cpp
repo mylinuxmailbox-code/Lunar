@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 
 namespace {
@@ -127,6 +128,82 @@ void test_modes_downloads_and_extensions() {
     std::filesystem::remove_all(dir, ec);
 }
 
+void test_ad_blocker_and_updater() {
+    assert(lunar::ad_blocker::blocked_domains().size() >= 60);
+    assert(lunar::ad_blocker::cosmetic_selectors().size() >= 20);
+    assert(lunar::ad_blocker::is_blocked_url("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"));
+    assert(lunar::ad_blocker::is_blocked_url("https://sub.doubleclick.net/pixel"));
+    assert(lunar::ad_blocker::is_blocked_url("https://example.com/adserver/banner.js"));
+    assert(!lunar::ad_blocker::is_blocked_url("https://example.com/article"));
+
+    assert(lunar::updater::is_newer_version("v1.2.1", "1.2"));
+    assert(lunar::updater::is_newer_version("v2.0", "1.12"));
+    assert(!lunar::updater::is_newer_version("v1.2", "1.2.0"));
+    assert(!lunar::updater::is_newer_version("1.1.9", "1.2"));
+    assert(lunar::updater::missing_dependency_message({}).empty());
+    assert(lunar::updater::missing_dependency_message({"git", "cmake"}) ==
+           "Install these to update Lunar: git, cmake");
+    const std::string script = lunar::updater::source_update_script("v1.2.1", "C:\\Lunar\\LunarWindows.exe");
+    assert(script.find("git clone --depth 1 --branch v1.2.1") != std::string::npos);
+    assert(script.find("cmake --build lunar-update-build --config Release") != std::string::npos);
+
+    const std::string css = lunar::ad_blocker::cosmetic_css();
+    assert(css.find("ins.adsbygoogle") != std::string::npos);
+    assert(css.find("display: none !important") != std::string::npos);
+}
+
+void test_extension_validation_pinning_and_tab_session() {
+    const auto dir = make_temp_dir("ext-tabs");
+    const auto ext_dir = dir / "sample-ext";
+    std::filesystem::create_directories(ext_dir);
+    {
+        std::ofstream mf(ext_dir / "manifest.json");
+        mf << R"({"manifest_version":3,"name":"Test Shield","version":"2.1.0","permissions":["storage","tabs","debugger"]})";
+    }
+
+    {
+        lunar::LunarStore store(dir);
+        std::string status;
+        assert(store.add_validated_extension(ext_dir, status));
+        assert(store.extensions().size() == 1);
+        assert(store.extensions()[0].name == "Test Shield");
+        assert(store.extensions()[0].version == "2.1.0");
+        assert(store.extensions()[0].unsupported_permissions.size() == 1);
+        assert(store.extensions()[0].unsupported_permissions[0] == "debugger");
+        assert(store.pinned_extensions().empty());
+
+        assert(store.set_extension_pinned(0, true));
+        assert(store.pinned_extensions().size() == 1);
+
+        // Missing manifest rejected
+        const auto bad_dir = dir / "empty-ext";
+        std::filesystem::create_directories(bad_dir);
+        assert(!store.add_validated_extension(bad_dir, status));
+    }
+
+    lunar::LunarStore reloaded(dir);
+    assert(reloaded.extensions().size() == 1);
+    assert(reloaded.extensions()[0].version == "2.1.0");
+    assert(reloaded.extensions()[0].is_pinned);
+    assert(reloaded.extensions()[0].unsupported_permissions.size() == 1);
+
+    // TabSession per-tab error isolation & workspaces
+    lunar::TabSession session;
+    const std::string t1 = session.open_tab("https://youtube.com", false).id;
+    const std::string t2 = session.open_tab("https://broken.example", false).id;
+    session.set_error(t2, "TLS handshake failed");
+    assert(session.active_tab()->navigation_error.has_value());
+    assert(session.select_tab(t1));
+    assert(!session.active_tab()->navigation_error.has_value());
+    assert(session.create_workspace("Research"));
+    assert(session.active_workspace() == "Research");
+    assert(session.delete_workspace("Research"));
+    assert(!session.delete_workspace("Main"));
+
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}
+
 } // namespace
 
 int main() {
@@ -134,6 +211,8 @@ int main() {
     test_profiles_lists_stars_shortcuts_and_persistence();
     test_history_cap();
     test_modes_downloads_and_extensions();
+    test_ad_blocker_and_updater();
+    test_extension_validation_pinning_and_tab_session();
     std::cout << "All lunar_core C++20 tests passed.\n";
     return 0;
 }

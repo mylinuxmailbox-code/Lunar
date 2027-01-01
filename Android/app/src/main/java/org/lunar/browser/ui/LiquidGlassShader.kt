@@ -72,12 +72,14 @@ fun Modifier.lunarLiquidGlass(
     val bgColor = if (isDark) Color(0x941E1E22) else Color(0x94FFFFFF)
     val borderColor = if (isDark) Color(0x1EFFFFFF) else Color(0x14000000)
 
+    // Keep foreground text/icons crisp (zero text distortion): only apply subtle rim lighting
+    // without offsetting foreground glyph coordinates.
     val shaderModifier = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         val shader = remember { RuntimeShader(LIQUID_GLASS_AGSL) }
         Modifier.graphicsLayer {
             shader.setFloatUniform("resolution", size.width.coerceAtLeast(1f), size.height.coerceAtLeast(1f))
             shader.setFloatUniform("cornerRadius", cornerRadius.toPx().coerceAtMost(size.minDimension * 0.5f))
-            shader.setFloatUniform("ior", 1.38f)
+            shader.setFloatUniform("ior", 1.0f)
             shader.setFloatUniform("isDark", if (isDark) 1f else 0f)
             renderEffect = RenderEffect.createRuntimeShaderEffect(shader, "content")
                 .asComposeRenderEffect()

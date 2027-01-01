@@ -29,25 +29,65 @@ pub struct ExtensionValidation {
     pub error: String,
 }
 
-fn extract_json_string(json: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{key}\"");
-    let kpos = json.find(&needle)?;
-    let after = &json[kpos + needle.len()..];
-    let colon = after.find(':')?;
-    let rest = &after[colon + 1..];
-    let q1 = rest.find('"')?;
-    let mut out = String::new();
-    let mut chars = rest[q1 + 1..].chars();
-    while let Some(c) = chars.next() {
-        if c == '\\' {
-            if let Some(n) = chars.next() {
-                out.push(n);
+fn extract_top_level_json_string(json: &str, key: &str) -> Option<String> {
+    let bytes = json.as_bytes();
+    let mut i = 0;
+    let mut depth = 0usize;
+    let mut in_str = false;
+    while i < bytes.len() {
+        let c = bytes[i] as char;
+        if in_str {
+            if c == '\\' {
+                i += 2;
+                continue;
             }
-        } else if c == '"' {
-            return Some(out);
-        } else {
-            out.push(c);
+            if c == '"' {
+                in_str = false;
+            }
+            i += 1;
+            continue;
         }
+        match c {
+            '{' => depth += 1,
+            '}' => depth = depth.saturating_sub(1),
+            '"' if depth == 1 => {
+                // Parse top-level key
+                let start = i + 1;
+                i += 1;
+                while i < bytes.len() && bytes[i] != b'"' {
+                    if bytes[i] == b'\\' {
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
+                let found_key = &json[start..i.min(bytes.len())];
+                if found_key == key {
+                    let after = &json[i.saturating_add(1)..];
+                    let colon = after.find(':')?;
+                    let rest = after[colon + 1..].trim_start();
+                    if let Some(after_q) = rest.strip_prefix('"') {
+                        let mut out = String::new();
+                        let mut chars = after_q.chars();
+                        while let Some(ch) = chars.next() {
+                            if ch == '\\' {
+                                if let Some(n) = chars.next() {
+                                    out.push(n);
+                                }
+                            } else if ch == '"' {
+                                return Some(out);
+                            } else {
+                                out.push(ch);
+                            }
+                        }
+                    }
+                    return None;
+                }
+            }
+            '"' => in_str = true,
+            _ => {}
+        }
+        i += 1;
     }
     None
 }
@@ -105,14 +145,14 @@ pub fn validate_extension_dir(dir: &Path) -> ExtensionValidation {
             error: "manifest.json is invalid.".into(),
         };
     }
-    let name = extract_json_string(&text, "name")
+    let name = extract_top_level_json_string(&text, "name")
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| {
             dir.file_name()
                 .map(|s| s.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "Extension".into())
         });
-    let version = extract_json_string(&text, "version").unwrap_or_default();
+    let version = extract_top_level_json_string(&text, "version").unwrap_or_default();
 
     let mut unsupported = Vec::new();
     for perm in extract_json_string_array(&text, "permissions") {
